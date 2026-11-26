@@ -165,6 +165,7 @@ type CarReservation = {
   powerSteering: boolean;
   automatic: boolean;
   refundable: boolean;
+  imageUrl?: string;
 };
 type HotelReservation = {
   name: string;
@@ -2403,7 +2404,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
           {settings.instagram ? <a href={`https://instagram.com/${settings.instagram.replace("@", "")}`} target="_blank" rel="noreferrer">Instagram</a> : null}
         </nav>
         {outboundFlights.length || returnFlights.length ? <section className="shared-itinerary" aria-label="Voos"><SharedFlightSequence flights={outboundFlights} direction="ida" airports={airports} timeZones={airportTimeZones} /><SharedFlightSequence flights={returnFlights} direction="volta" airports={airports} timeZones={airportTimeZones} /></section> : null}
-        {effCar.pickupAddress ? <section className="shared-section"><h2>Reservas de carro</h2><p><strong>Retirada:</strong> {effCar.pickupAddress} em {date(effCar.pickupDate)}</p><p><strong>Devolução:</strong> {effCar.returnAddress} em {date(effCar.returnDate)}</p><p>{effCar.models}</p></section> : null}
+        {effCar.pickupAddress ? <section className="shared-section"><h2>Reservas de carro</h2>{effCar.imageUrl ? <img className="shared-car-photo" src={effCar.imageUrl} alt={effCar.models || "Carro reservado"} loading="lazy" decoding="async" /> : null}<p><strong>Retirada:</strong> {effCar.pickupAddress} em {date(effCar.pickupDate)}</p><p><strong>Devolução:</strong> {effCar.returnAddress} em {date(effCar.returnDate)}</p><p>{effCar.models}</p></section> : null}
         {hotels.length ? <section className="shared-section"><h2>Hospedagem</h2><div className="shared-hotels">{hotels.map(({ hotel, index }) => <SharedHotel key={`${hotel.name}-${index}`} hotel={hotel} index={multiOptions ? 0 : index} sharedId={sharedId} date={date} />)}</div></section> : null}
         {effTours.length ? <section className="shared-section"><h2>Passeios</h2>{effTours.map((tour, index) => <article key={`${tour.name}-${index}`} className="shared-hotel-copy"><small>Passeio {index + 1}</small><h3>{tour.name}</h3><p>{[tour.provider, tour.date ? date(tour.date) : ""].filter(Boolean).join(" · ")}</p><p className="shared-notes">{tour.description}</p>{tour.observation ? <p className="shared-notes">{tour.observation}</p> : null}</article>)}</section> : null}
         {effTransfers.length ? <section className="shared-section"><h2>Transfer</h2>{effTransfers.map((transfer, index) => <article key={`${transfer.name}-${index}`} className="shared-hotel-copy"><small>Transfer {index + 1}</small><h3>{transfer.name}</h3><p>{[transfer.provider, transfer.date ? date(transfer.date) : "", transfer.category].filter(Boolean).join(" · ")}</p><p>{transfer.outboundOrigin} → {transfer.outboundDestination}</p>{transfer.returnOrigin || transfer.returnDestination ? <p>{transfer.returnOrigin} → {transfer.returnDestination}</p> : null}<p className="shared-notes">{transfer.description}</p>{transfer.observation ? <p className="shared-notes">{transfer.observation}</p> : null}</article>)}</section> : null}
@@ -3602,6 +3603,18 @@ function CarsForm({
             />
             <small>Informe o nome dos modelos separados por vírgula</small>
           </Field></div>
+          <div className="car-field-wide"><Field label="Foto do carro (URL)">
+            <input
+              className="input"
+              placeholder="https://exemplo.com/foto-do-carro.jpg"
+              value={car.imageUrl ?? ""}
+              onChange={(e) =>
+                onChange({ ...quote, car: { ...car, imageUrl: e.target.value } })
+              }
+            />
+            <small>Cole o link de uma foto do modelo; ela aparece no orçamento compartilhado</small>
+          </Field></div>
+          {car.imageUrl ? <div className="car-field-wide"><img className="car-photo-preview" src={car.imageUrl} alt="Prévia da foto do carro" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} onLoad={(event) => { event.currentTarget.style.display = "block"; }} /></div> : null}
         </div>
         <div className="car-feature-grid">
           <CarFeatureCard icon="❉" active={car.airConditioning} label={car.airConditioning ? "Com ar condicionado" : "Sem ar condicionado"} onClick={() => onChange({ ...quote, car: { ...car, airConditioning: !car.airConditioning } })} />
@@ -3619,6 +3632,7 @@ function CarsForm({
         <div className="form-grid">
           <DateRangePicker label="Período da locação" start={option.pickupDate} end={option.returnDate} onChange={(pickupDate, returnDate) => { const carOptions = [...(quote.carOptions ?? [])]; carOptions[index] = { ...option, pickupDate, returnDate }; onChange({ ...quote, carOptions }); }} />
           <Field label="Modelos"><input className="input" placeholder="Ex.: Econômico ou SUV compacto" value={option.models} onChange={(e) => { const carOptions = [...(quote.carOptions ?? [])]; carOptions[index] = { ...option, models: e.target.value }; onChange({ ...quote, carOptions }); }} /></Field>
+          <Field label="Foto do carro (URL)"><input className="input" placeholder="https://exemplo.com/foto-do-carro.jpg" value={option.imageUrl ?? ""} onChange={(e) => { const carOptions = [...(quote.carOptions ?? [])]; carOptions[index] = { ...option, imageUrl: e.target.value }; onChange({ ...quote, carOptions }); }} /></Field>
           <Field label="Horário de retirada"><TimeInput value={option.pickupTime} onChange={(pickupTime) => { const carOptions = [...(quote.carOptions ?? [])]; carOptions[index] = { ...option, pickupTime }; onChange({ ...quote, carOptions }); }} /></Field>
           <Field label="Horário de devolução"><TimeInput value={option.returnTime} onChange={(returnTime) => { const carOptions = [...(quote.carOptions ?? [])]; carOptions[index] = { ...option, returnTime }; onChange({ ...quote, carOptions }); }} /></Field>
           <button className="danger-mini" type="button" onClick={() => onChange({ ...quote, carOptions: (quote.carOptions ?? []).filter((_, itemIndex) => itemIndex !== index) })}>Excluir opção</button>

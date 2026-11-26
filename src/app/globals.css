@@ -3075,3 +3075,5 @@ textarea:focus-visible {
 .shared-option-conditions p { margin: 0; color: #44536b; font-size: .88rem; }
 .option-overrides { display: grid; gap: .75rem; border-top: 1px dashed #2a3c55; padding-top: .75rem; }
 .option-overrides > label { font-weight: 600; }
+.shared-car-photo { display: block; width: 100%; max-height: 320px; object-fit: cover; margin-bottom: 1rem; border-radius: 8px; border: 1px solid #dbe4ef; }
+.car-photo-preview { display: block; max-width: 320px; margin-top: .5rem; border-radius: 8px; border: 1px solid #dbe4ef; }

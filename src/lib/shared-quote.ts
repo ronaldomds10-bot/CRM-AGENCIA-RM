@@ -25,11 +25,13 @@ function publicFlight(value: unknown) {
 
 function publicCar(value: unknown) {
   const car = object(value);
+  const imageUrl = string(car.imageUrl, 500);
   return {
     pickupDate: string(car.pickupDate, 10), returnDate: string(car.returnDate, 10), pickupTime: string(car.pickupTime, 10), returnTime: string(car.returnTime, 10),
     pickupAddress: string(car.pickupAddress), returnAddress: string(car.returnAddress), models: string(car.models, 300), passengers: number(car.passengers), doors: number(car.doors),
     sameLocation: boolean(car.sameLocation), airConditioning: boolean(car.airConditioning), airbag: boolean(car.airbag), abs: boolean(car.abs), electricWindows: boolean(car.electricWindows),
     electricLocks: boolean(car.electricLocks), powerSteering: boolean(car.powerSteering), automatic: boolean(car.automatic), refundable: boolean(car.refundable),
+    imageUrl: imageUrl.startsWith("https://") ? imageUrl : "",
   };
 }
 
