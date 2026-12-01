@@ -7,7 +7,7 @@ export type TradeInput = {
   pointsProgram: string;
   milesProgram: string;
   pointsQty: number;            // pontos comprados (pagos)
-  bonusPct: number;             // bônus NA COMPRA (pontos extras recebidos)
+  bonusPct: number;             // legado, sempre 0 (não existe bônus na compra)
   discountPct: number;          // desconto na compra sobre o preço de tabela (não altera a quantidade)
   listMilheiroCents: number | null; // preço de tabela do milheiro de pontos
   transferEnabled: boolean;     // etapa opcional: transferir pontos para um programa de milhas
@@ -40,7 +40,7 @@ export type TradeCalc = {
 };
 
 export function calcTrade(t: TradeInput): TradeCalc {
-  const pointsTotal = Math.round(t.pointsQty * (1 + (t.bonusPct || 0) / 100));
+  const pointsTotal = t.pointsQty; // sem bônus na compra: só desconto e bônus da transferência
   const ratio = t.transferRatio > 0 ? t.transferRatio : 1;
   const auto = t.transferEnabled ? Math.round((pointsTotal / ratio) * (1 + (t.transferBonusPct || 0) / 100)) : pointsTotal;
   const milesQty = t.milesQtyOverride && t.milesQtyOverride > 0 ? t.milesQtyOverride : auto;
