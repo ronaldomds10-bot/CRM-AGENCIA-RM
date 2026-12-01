@@ -8,6 +8,7 @@ import { parseSmilesDocument, returnFlightIndex } from "@/lib/travel-document";
 import { flightDurationMinutes } from "@/lib/flight-duration";
 import { createEmissionPdf, loadFonts } from "@/lib/emission-pdf";
 import CpfControl from "@/components/cpf-control";
+import MilesTrading from "@/components/miles-trading";
 
 type ViewKey =
   | "dashboard"
@@ -19,6 +20,7 @@ type ViewKey =
   | "calendar"
   | "suppliers"
   | "cpf-control"
+  | "miles-trading"
   | "tutorials"
   | "billing"
   | "settings"
@@ -367,6 +369,7 @@ const nav: Array<{ key: ViewKey; label: string; icon: string }> = [
   { key: "calendar", label: "Calendário", icon: "□" },
   { key: "suppliers", label: "Fornecedores", icon: "◇" },
   { key: "cpf-control", label: "Controle de CPFs", icon: "▤" },
+  { key: "miles-trading", label: "Compra e venda de milhas", icon: "⇄" },
   { key: "tutorials", label: "Tutoriais", icon: "▷" },
 ];
 const statusText: Record<Status, string> = {
@@ -2214,6 +2217,7 @@ export function RMApp() {
             />
           ) : null}
           {view === "cpf-control" ? <CpfControl /> : null}
+          {view === "miles-trading" ? <MilesTrading /> : null}
           {view === "tutorials" ? <Tutorials /> : null}
           {view === "billing" && isManagerRole(currentUser.role) ? <Billing /> : null}
           {view === "users" && isManagerRole(currentUser.role) ? <UsersAdmin currentUser={currentUser} onAssignment={async () => {
