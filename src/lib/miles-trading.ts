@@ -1,4 +1,4 @@
-// Compra e venda de milhas: módulo isolado (tabelas miles_trade_*, sem vínculo com CRM/CPF).
+// Compra e venda de milhas: módulo isolado (tabela miles_trade_ops, sem vínculo com CRM/CPF).
 export type TradeInput = {
   opDate: string;
   origin: "propria" | "terceiro";
@@ -6,11 +6,15 @@ export type TradeInput = {
   holderName: string;
   pointsProgram: string;
   milesProgram: string;
-  pointsQty: number;
-  bonusPct: number;
+  pointsQty: number;            // pontos comprados (pagos)
+  bonusPct: number;             // bônus NA COMPRA (pontos extras recebidos)
+  discountPct: number;          // desconto na compra sobre o preço de tabela (não altera a quantidade)
+  listMilheiroCents: number | null; // preço de tabela do milheiro de pontos
+  transferEnabled: boolean;     // etapa opcional: transferir pontos para um programa de milhas
+  transferBonusPct: number;     // bônus da transferência
   milesQtyOverride: number | null;
   paidCents: number | null;
-  buyMilheiroCents: number | null;
+  buyMilheiroCents: number | null; // milheiro de pontos efetivamente pago
   feesCents: number;
   status: "estoque" | "vendida";
   saleMilheiroCents: number | null;
@@ -21,10 +25,12 @@ export type TradeInput = {
 };
 
 export type TradeCalc = {
+  pointsTotal: number;
   milesQty: number;
+  effectiveMilheiroCents: number | null;
   paidCents: number;
   costTotalCents: number;
-  costMilheiroCents: number;
+  costMilheiroCents: number;   // custo por milheiro das milhas finais
   soldMiles: number;
   saleTotalCents: number;
   profitCents: number | null;
@@ -33,10 +39,12 @@ export type TradeCalc = {
 };
 
 export function calcTrade(t: TradeInput): TradeCalc {
-  const milesQty = t.milesQtyOverride && t.milesQtyOverride > 0 ? t.milesQtyOverride : Math.round(t.pointsQty * (1 + t.bonusPct / 100));
-  let paid = t.paidCents;
-  if (paid == null && t.buyMilheiroCents != null) paid = Math.round((milesQty / 1000) * t.buyMilheiroCents);
-  const paidCents = paid ?? 0;
+  const pointsTotal = Math.round(t.pointsQty * (1 + (t.bonusPct || 0) / 100));
+  const auto = t.transferEnabled ? Math.round(pointsTotal * (1 + (t.transferBonusPct || 0) / 100)) : pointsTotal;
+  const milesQty = t.milesQtyOverride && t.milesQtyOverride > 0 ? t.milesQtyOverride : auto;
+  const effectiveMilheiroCents = t.buyMilheiroCents != null ? t.buyMilheiroCents
+    : t.listMilheiroCents != null ? Math.round(t.listMilheiroCents * (1 - (t.discountPct || 0) / 100)) : null;
+  const paidCents = t.paidCents != null ? t.paidCents : effectiveMilheiroCents != null ? Math.round((t.pointsQty / 1000) * effectiveMilheiroCents) : 0;
   const costTotalCents = paidCents + (t.feesCents || 0);
   const costMilheiroCents = milesQty > 0 ? Math.round((costTotalCents / milesQty) * 1000) : 0;
   const soldMiles = t.soldMiles && t.soldMiles > 0 ? Math.min(t.soldMiles, milesQty) : milesQty;
@@ -45,5 +53,10 @@ export function calcTrade(t: TradeInput): TradeCalc {
   const proportionalCost = milesQty > 0 ? Math.round((costTotalCents * soldMiles) / milesQty) : 0;
   const profitCents = hasSale ? saleTotalCents - proportionalCost : null;
   const profitPct = hasSale && proportionalCost > 0 ? ((saleTotalCents - proportionalCost) / proportionalCost) * 100 : null;
-  return { milesQty, paidCents, costTotalCents, costMilheiroCents, soldMiles, saleTotalCents, profitCents, profitPct, realized: t.status === "vendida" && hasSale };
+  return { pointsTotal, milesQty, effectiveMilheiroCents, paidCents, costTotalCents, costMilheiroCents, soldMiles, saleTotalCents, profitCents, profitPct, realized: t.status === "vendida" && hasSale };
+}
+
+// Simulação: mesmo pagamento, vários bônus de transferência.
+export function simulateTransfer(t: TradeInput, bonuses: number[]) {
+  return bonuses.map((b) => ({ bonus: b, calc: calcTrade({ ...t, transferEnabled: true, transferBonusPct: b, milesQtyOverride: null }) }));
 }
