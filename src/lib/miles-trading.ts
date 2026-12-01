@@ -17,7 +17,7 @@ export type TradeInput = {
   paidCents: number | null;
   buyMilheiroCents: number | null; // milheiro de pontos efetivamente pago
   feesCents: number;
-  status: "estoque" | "vendida";
+  status: "estoque" | "vendida" | "uso_proprio";
   saleMilheiroCents: number | null;
   soldMiles: number | null;
   saleDate: string;
@@ -50,7 +50,7 @@ export function calcTrade(t: TradeInput): TradeCalc {
   const costTotalCents = paidCents + (t.feesCents || 0);
   const costMilheiroCents = milesQty > 0 ? Math.round((costTotalCents / milesQty) * 1000) : 0;
   const soldMiles = t.soldMiles && t.soldMiles > 0 ? Math.min(t.soldMiles, milesQty) : milesQty;
-  const hasSale = t.saleMilheiroCents != null;
+  const hasSale = t.status !== "uso_proprio" && t.saleMilheiroCents != null;
   const saleTotalCents = hasSale ? Math.round((soldMiles / 1000) * (t.saleMilheiroCents as number)) : 0;
   const proportionalCost = milesQty > 0 ? Math.round((costTotalCents * soldMiles) / milesQty) : 0;
   const profitCents = hasSale ? saleTotalCents - proportionalCost : null;

@@ -40,6 +40,8 @@ function schema() {
       ALTER TABLE miles_trade_ops ADD COLUMN IF NOT EXISTS transfer_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE miles_trade_ops ADD COLUMN IF NOT EXISTS transfer_bonus_pct NUMERIC(7,2) NOT NULL DEFAULT 0 CHECK (transfer_bonus_pct >= 0);
       ALTER TABLE miles_trade_ops ADD COLUMN IF NOT EXISTS transfer_ratio NUMERIC(6,2) NOT NULL DEFAULT 1 CHECK (transfer_ratio > 0 AND transfer_ratio <= 100);
+      ALTER TABLE miles_trade_ops DROP CONSTRAINT IF EXISTS miles_trade_ops_status_check;
+      ALTER TABLE miles_trade_ops ADD CONSTRAINT miles_trade_ops_status_check CHECK (status IN ('estoque','vendida','uso_proprio'));
       CREATE INDEX IF NOT EXISTS miles_trade_ops_agency ON miles_trade_ops(agency_id, op_date DESC);
     `).catch((e) => { ready = null; throw e; });
   }
@@ -61,8 +63,8 @@ function parse(body: Record<string, unknown>) {
   if (!Number.isFinite(tbonus) || tbonus < 0 || tbonus > 1000) throw new RequestInputError("Bônus da transferência inválido.");
   const ratio = Number(body.transferRatio ?? 1);
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 100) throw new RequestInputError("Proporção da transferência inválida.");
-  const status = body.status === "vendida" ? "vendida" : "estoque";
-  const saleMilheiro = int(body.saleMilheiroCents);
+  const status = body.status === "vendida" ? "vendida" : body.status === "uso_proprio" ? "uso_proprio" : "estoque";
+  const saleMilheiro = status === "uso_proprio" ? null : int(body.saleMilheiroCents);
   if (status === "vendida" && saleMilheiro == null) throw new RequestInputError("Informe o milheiro da venda.");
   return [opDate, origin, text(body.accountName), text(body.holderName), text(body.pointsProgram, 60), text(body.milesProgram, 60),
     int(body.pointsQty) ?? 0, bonus, int(body.milesQtyOverride), int(body.paidCents), int(body.buyMilheiroCents), int(body.feesCents) ?? 0,
