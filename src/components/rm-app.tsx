@@ -2886,6 +2886,8 @@ function QuoteEditor({
   const [importSection, setImportSection] = useState<"cars" | "hotels" | "insurance" | null>(null);
   const [sharePending, setSharePending] = useState(false);
   const [shareError, setShareError] = useState("");
+  const [shareLink, setShareLink] = useState("");
+  const [shareCopied, setShareCopied] = useState(false);
   const tabs: Array<[QuoteTab, string]> = [
     ["trip", "Dados da viagem"],
     ...((draft.options ?? []).length ? [["options", "Opções"] as [QuoteTab, string]] : []),
@@ -2929,6 +2931,8 @@ function QuoteEditor({
     if (sharePending) return;
     setSharePending(true);
     setShareError("");
+    setShareLink("");
+    setShareCopied(false);
     const preview = window.open("about:blank", "_blank");
     if (preview) preview.opener = null;
     try {
@@ -2940,6 +2944,8 @@ function QuoteEditor({
       const result = await response.json() as { id?: string; error?: string };
       if (!response.ok || !result.id) throw new Error(result.error || "Não foi possível gerar o link.");
       const url = `${window.location.origin}/?share=${encodeURIComponent(result.id)}`;
+      setShareLink(url);
+      void navigator.clipboard?.writeText(url).then(() => setShareCopied(true)).catch(() => undefined);
       if (preview) preview.location.replace(url);
       else window.location.assign(url);
     } catch (error) {
@@ -2978,6 +2984,15 @@ function QuoteEditor({
         </button>
         <SaveButton className="light-mini" onSave={() => onSave(draft)} />
         {shareError ? <p className="w-full text-right text-sm text-red-300" role="alert">{shareError}</p> : null}
+        {shareLink ? (
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 text-sm" role="status">
+            <span className="text-emerald-300">{shareCopied ? "Link copiado para a área de transferência:" : "Link gerado (também aberto em nova aba):"}</span>
+            <input className="input max-w-md flex-1 text-right" readOnly value={shareLink} onFocus={(event) => event.currentTarget.select()} aria-label="Link de compartilhamento" />
+            <button className="dark-mini" onClick={() => { void navigator.clipboard?.writeText(shareLink).then(() => setShareCopied(true)).catch(() => undefined); }}>
+              {shareCopied ? "Copiado!" : "Copiar"}
+            </button>
+          </div>
+        ) : null}
       </div>
       <div className="tabs">
         {tabs.map(([key, label]) => (
