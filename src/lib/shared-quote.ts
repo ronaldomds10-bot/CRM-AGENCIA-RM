@@ -11,6 +11,17 @@ const array = (value: unknown) => Array.isArray(value) ? value : [];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isShareId = (value: string) => uuidPattern.test(value);
 
+// Regra permanente: o cliente nunca vê acréscimo, fee, markup ou composição interna
+// de tarifa nas páginas públicas de cotação. Frases internas ficam só no CRM.
+const internalMarkupPattern = /(acréscimo|acrescimo|markup|taxa de serviço|taxa de servico|fee de|comissão interna)/i;
+export function sanitizePublicText(value: unknown, max = 500) {
+  const raw = string(value, max);
+  if (!raw) return "";
+  const sentences = raw.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter((sentence) => !internalMarkupPattern.test(sentence) && !/^\s*tarifa (consultada|de r\$)/i.test(sentence));
+  return kept.join(" ").replace(/\s{2,}/g, " ").trim();
+}
+
 function publicFlight(value: unknown) {
   const flight = object(value);
   return {
@@ -71,8 +82,8 @@ function publicOption(value: unknown) {
   return {
     id: string(option.id, 100), label: string(option.label, 80), hotelIndex: Math.max(0, Math.min(8, Math.floor(number(option.hotelIndex)))),
     cashPrice: number(option.cashPrice), installments: string(option.installments, 40), paymentOption: string(option.paymentOption, 200), recommended: boolean(option.recommended),
-    manualCount: Math.max(0, Math.min(24, Math.floor(number(option.manualCount)))), manualValue: number(option.manualValue), manualNote: string(option.manualNote, 40), pixNote: string(option.pixNote, 60),
-    notes: string(option.notes, 1_000),
+    manualCount: Math.max(0, Math.min(24, Math.floor(number(option.manualCount)))), manualValue: number(option.manualValue), manualNote: sanitizePublicText(option.manualNote, 40), pixNote: sanitizePublicText(option.pixNote, 60),
+    notes: sanitizePublicText(option.notes, 1_000),
     ...(option.flightOut !== undefined ? {
       flightOut: publicFlight(option.flightOut), flightBack: publicFlight(option.flightBack),
       flightOutSegments: array(option.flightOutSegments).slice(0, 8).map(publicFlight), flightBackSegments: array(option.flightBackSegments).slice(0, 8).map(publicFlight),
@@ -89,7 +100,7 @@ export function publicQuoteDto(value: unknown) {
   return {
     id: string(quote.id, 100), createdAt: string(quote.createdAt, 40), name: string(quote.name, 200), client: string(quote.client, 200), destination: string(quote.destination, 300),
     route: string(quote.route, 300), startDate: string(quote.startDate, 10), endDate: string(quote.endDate, 10), status: string(quote.status, 30), cashPrice: number(quote.cashPrice),
-    notes: string(quote.notes, 3_000), showValues: boolean(quote.showValues), installments: string(quote.installments, 40), paymentOption: string(quote.paymentOption, 200),
+    notes: sanitizePublicText(quote.notes, 3_000), showValues: boolean(quote.showValues), installments: string(quote.installments, 40), paymentOption: string(quote.paymentOption, 200),
     flightOut: publicFlight(quote.flightOut), flightBack: publicFlight(quote.flightBack), flightOutSegments: array(quote.flightOutSegments).slice(0, 8).map(publicFlight),
     flightBackSegments: array(quote.flightBackSegments).slice(0, 8).map(publicFlight), car: publicCar(quote.car), hotel: publicHotel(quote.hotel),
     hotelOptions: array(quote.hotelOptions).slice(0, 8).map(publicHotel), options: array(quote.options).slice(0, 8).map(publicOption), insurance: publicInsurance(quote.insurance), tours: array(quote.tours).slice(0, 30).map(publicTour),
