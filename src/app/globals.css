@@ -3109,3 +3109,5 @@ textarea:focus-visible {
 .quote-photo-buttons button:disabled { opacity: .45; cursor: not-allowed; }
 .theme-light .quote-photo-card { border-color: var(--line); background: #fff; }
 .theme-light .quote-photo-card figcaption { color: #294963; }
+
+/* lightbox nav v2 */
