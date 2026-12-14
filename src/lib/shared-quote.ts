@@ -56,6 +56,24 @@ function publicHotel(value: unknown) {
   };
 }
 
+// Fotos manuais do orçamento (URLs dos portais Visual/hotelDO/Azul ou upload).
+// Primeira foto = capa. Só https ou data URL de imagem, com limites de tamanho/quantidade.
+export function publicQuotePhotos(value: unknown) {
+  const seen = new Set<string>();
+  const photos: string[] = [];
+  for (const item of array(value)) {
+    if (typeof item !== "string") continue;
+    const photo = item.trim();
+    const isHttps = photo.length <= 2_000 && /^https:\/\/[^\s"'<>]+$/i.test(photo);
+    const isDataImage = photo.length <= 2_000_000 && /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(photo);
+    if ((!isHttps && !isDataImage) || seen.has(photo)) continue;
+    seen.add(photo);
+    photos.push(photo);
+    if (photos.length >= 12) break;
+  }
+  return photos;
+}
+
 function publicInsurance(value: unknown) {
   const insurance = object(value);
   return { description: string(insurance.description, 1_500), provider: string(insurance.provider, 160), plan: string(insurance.plan, 160), travelers: number(insurance.travelers), price: 0 };
@@ -104,7 +122,7 @@ export function publicQuoteDto(value: unknown) {
     flightOut: publicFlight(quote.flightOut), flightBack: publicFlight(quote.flightBack), flightOutSegments: array(quote.flightOutSegments).slice(0, 8).map(publicFlight),
     flightBackSegments: array(quote.flightBackSegments).slice(0, 8).map(publicFlight), car: publicCar(quote.car), hotel: publicHotel(quote.hotel),
     hotelOptions: array(quote.hotelOptions).slice(0, 8).map(publicHotel), options: array(quote.options).slice(0, 8).map(publicOption), insurance: publicInsurance(quote.insurance), tours: array(quote.tours).slice(0, 30).map(publicTour),
-    transfers: array(quote.transfers).slice(0, 30).map(publicTransfer),
+    transfers: array(quote.transfers).slice(0, 30).map(publicTransfer), photos: publicQuotePhotos(quote.photos),
   };
 }
 

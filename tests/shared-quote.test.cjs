@@ -51,3 +51,30 @@ test("keeps quote options with a bounded whitelist", () => {
   assert.ok(!JSON.stringify(result).includes("secret"));
   assert.deepEqual(publicQuoteDto({}).options, []);
 });
+
+test("keeps manual quote photos (portal URLs and uploads) bounded and sanitized", () => {
+  const result = publicQuoteDto({
+    photos: [
+      "https://cdn.visualturismo.example/hotel/foto-1.jpg",
+      "https://cdn.hoteldo.example/hotel/foto-2.jpg",
+      "https://cdn.visualturismo.example/hotel/foto-1.jpg",
+      "http://inseguro.example/foto.jpg",
+      "javascript:alert(1)",
+      'https://x.example/a.jpg" onerror="alert(1)',
+      "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+      42,
+      "",
+    ],
+  });
+  assert.deepEqual(result.photos, [
+    "https://cdn.visualturismo.example/hotel/foto-1.jpg",
+    "https://cdn.hoteldo.example/hotel/foto-2.jpg",
+    "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+  ]);
+  // Idempotent: the read endpoint sanitizes current quotes twice.
+  assert.deepEqual(publicQuoteDto(result).photos, result.photos);
+  assert.deepEqual(publicQuoteDto({}).photos, []);
+  const many = publicQuoteDto({ photos: Array.from({ length: 20 }, (_, i) => `https://cdn.example/foto-${i}.jpg`) });
+  assert.equal(many.photos.length, 12);
+});

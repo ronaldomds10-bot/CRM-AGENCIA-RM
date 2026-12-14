@@ -30,7 +30,7 @@ type CurrentUser = { id: string; email: string; name: string; role: UserRole; ag
 type ManagedUser = { id: string; email: string; name: string; role: UserRole; active: boolean; created_at: string; agency_id: string | null; agency_name?: string | null };
 type Agency = { id: string; name: string; slug: string; active: boolean; user_count: number };
 const isManagerRole = (role: UserRole) => role === "super_admin" || role === "agency_admin";
-type QuoteTab = "trip" | "options" | "flights" | "cars" | "hotels" | "insurance" | "tours" | "transfer" | "import";
+type QuoteTab = "trip" | "options" | "flights" | "cars" | "hotels" | "photos" | "insurance" | "tours" | "transfer" | "import";
 type Status = "cotacao" | "aguardando" | "emitido" | "cancelado";
 type Airport = { i: string; c: string; n: string; p: string };
 type Passenger = { id: string; name: string; surname: string; ticket: string; checkedBags: number; carryOnBags: number; backpacks: number };
@@ -289,6 +289,9 @@ type Quote = {
   options?: QuoteOption[];
   tours: TourReservation[];
   transfers: TransferReservation[];
+  // Fotos manuais do orçamento (URLs dos portais Visual/hotelDO/Azul ou upload
+  // em data URL). Ordenadas; a primeira é a capa da galeria compartilhada.
+  photos?: string[];
 };
 type Client = {
   id: string;
@@ -715,6 +718,7 @@ function defaultQuote(): Quote {
     },
     tours: [],
     transfers: [],
+    photos: [],
   };
 }
 function blankQuote(): Quote {
@@ -908,6 +912,7 @@ function normalizeQuote(value: Partial<Quote>): Quote {
     insuranceOptions: value.insuranceOptions ?? [],
     tours: value.tours ?? [],
     transfers: value.transfers ?? [],
+    photos: Array.isArray(value.photos) ? value.photos.filter((photo): photo is string => typeof photo === "string" && Boolean(photo.trim())).slice(0, 12) : [],
   };
 }
 function normalizeData(parsed: Partial<CRMData>, includeSeedRecords = true): CRMData {
@@ -2409,7 +2414,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
         </nav>
         {outboundFlights.length || returnFlights.length ? <section className="shared-itinerary" aria-label="Voos"><SharedFlightSequence flights={outboundFlights} direction="ida" airports={airports} timeZones={airportTimeZones} /><SharedFlightSequence flights={returnFlights} direction="volta" airports={airports} timeZones={airportTimeZones} /></section> : null}
         {effCar.pickupAddress ? <section className="shared-section"><h2>Reservas de carro</h2>{effCar.imageUrl ? <img className="shared-car-photo" src={effCar.imageUrl} alt={effCar.models || "Carro reservado"} loading="lazy" decoding="async" /> : null}<p><strong>Retirada:</strong> {effCar.pickupAddress} em {date(effCar.pickupDate)}</p><p><strong>Devolução:</strong> {effCar.returnAddress} em {date(effCar.returnDate)}</p><p>{effCar.models}</p></section> : null}
-        {hotels.length ? <section className="shared-section"><h2>Hospedagem</h2><div className="shared-hotels">{hotels.map(({ hotel, index }) => <SharedHotel key={`${hotel.name}-${index}`} hotel={hotel} index={multiOptions ? 0 : index} sharedId={sharedId} date={date} />)}</div></section> : null}
+        {hotels.length ? <section className="shared-section"><h2>Hospedagem</h2><div className="shared-hotels">{hotels.map(({ hotel, index }, position) => <SharedHotel key={`${hotel.name}-${index}`} hotel={hotel} index={multiOptions ? 0 : index} sharedId={sharedId} date={date} customPhotos={position === 0 ? quote.photos ?? [] : []} />)}</div></section> : (quote.photos ?? []).length ? <section className="shared-section"><h2>Fotos</h2><SharedPhotoGallery photos={quote.photos ?? []} title={quote.destination || "Viagem"} /></section> : null}
         {effTours.length ? <section className="shared-section"><h2>Passeios</h2>{effTours.map((tour, index) => <article key={`${tour.name}-${index}`} className="shared-hotel-copy"><small>Passeio {index + 1}</small><h3>{tour.name}</h3><p>{[tour.provider, tour.date ? date(tour.date) : ""].filter(Boolean).join(" · ")}</p><p className="shared-notes">{tour.description}</p>{tour.observation ? <p className="shared-notes">{tour.observation}</p> : null}</article>)}</section> : null}
         {effTransfers.length ? <section className="shared-section"><h2>Transfer</h2>{effTransfers.map((transfer, index) => <article key={`${transfer.name}-${index}`} className="shared-hotel-copy"><small>Transfer {index + 1}</small><h3>{transfer.name}</h3><p>{[transfer.provider, transfer.date ? date(transfer.date) : "", transfer.category].filter(Boolean).join(" · ")}</p><p>{transfer.outboundOrigin} → {transfer.outboundDestination}</p>{transfer.returnOrigin || transfer.returnDestination ? <p>{transfer.returnOrigin} → {transfer.returnDestination}</p> : null}<p className="shared-notes">{transfer.description}</p>{transfer.observation ? <p className="shared-notes">{transfer.observation}</p> : null}</article>)}</section> : null}
         <section className="shared-section shared-attendant"><h2><SharedIcon kind="person" /> Seu Atendente</h2><p className="shared-attendant-intro">Estamos aqui para ajudar em qualquer dúvida sobre sua viagem</p><div className="shared-attendant-profile"><span className="shared-attendant-avatar" aria-hidden="true">{(settings.contactName || "RM").trim().slice(0, 2).toUpperCase()}</span><div><h3>{settings.contactName || "Equipe de atendimento"}</h3>{settings.contactEmail ? <p><SharedIcon kind="mail" />{settings.contactEmail}</p> : null}{settings.contactPhone ? <p><SharedIcon kind="phone" />{settings.contactPhone}</p> : null}{settings.companyName ? <p><SharedIcon kind="building" />{settings.companyName}</p> : null}</div></div></section>
@@ -2428,11 +2433,10 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
     </main>
   );
 }
-function SharedHotel({ hotel, index, sharedId, date }: { hotel: HotelReservation; index: number; sharedId: string; date: (value: string) => string }) {
+function SharedPhotoGallery({ photos: rawPhotos, title }: { photos: string[]; title: string }) {
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
-  const photos = (hotel.photoNames ?? []).slice(0, 4).filter((name) => !failedPhotos.includes(name));
   const [selectedPhoto, setSelectedPhoto] = useState("");
-  const photoUrl = (name: string) => `/api/shared-quotes/${encodeURIComponent(sharedId)}/photo?name=${encodeURIComponent(name)}`;
+  const photos = rawPhotos.slice(0, 12).filter((photo) => !failedPhotos.includes(photo));
   useEffect(() => {
     if (!selectedPhoto) return;
     const previousOverflow = document.body.style.overflow;
@@ -2444,6 +2448,30 @@ function SharedHotel({ hotel, index, sharedId, date }: { hotel: HotelReservation
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [selectedPhoto]);
+  if (!photos.length) return null;
+  return (
+    <>
+      <div className={`shared-hotel-gallery shared-hotel-gallery-${Math.min(photos.length, 4)}`}>
+        {photos.map((photo, photoIndex) => <button key={`${photo.slice(0, 80)}-${photoIndex}`} type="button" onClick={() => setSelectedPhoto(photo)} aria-label={`Ampliar foto ${photoIndex + 1} de ${title}`}>
+          <img src={photo} alt={`${title} — foto ${photoIndex + 1}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedPhotos((current) => current.includes(photo) ? current : [...current, photo])} />
+          <span>Ampliar</span>
+        </button>)}
+      </div>
+      {selectedPhoto ? <div className="shared-photo-lightbox" role="dialog" aria-modal="true" aria-label={`Foto ampliada de ${title}`} onClick={() => setSelectedPhoto("")}>
+        <div className="shared-photo-lightbox-content" onClick={(event) => event.stopPropagation()}>
+          <button className="shared-photo-close" type="button" onClick={() => setSelectedPhoto("")} aria-label="Fechar foto ampliada">×</button>
+          <img src={selectedPhoto} alt={`Foto ampliada de ${title}`} referrerPolicy="no-referrer" />
+          {selectedPhoto.startsWith("https://") ? <a href={selectedPhoto} target="_blank" rel="noreferrer">Abrir imagem em outra aba</a> : null}
+        </div>
+      </div> : null}
+    </>
+  );
+}
+function SharedHotel({ hotel, index, sharedId, date, customPhotos = [] }: { hotel: HotelReservation; index: number; sharedId: string; date: (value: string) => string; customPhotos?: string[] }) {
+  const googlePhotos = sharedId ? (hotel.photoNames ?? []).slice(0, 4).map((name) => `/api/shared-quotes/${encodeURIComponent(sharedId)}/photo?name=${encodeURIComponent(name)}`) : [];
+  // Fotos manuais (portais Visual/hotelDO/Azul ou upload) são a galeria principal;
+  // sem elas, mantém as fotos automáticas do Google Places.
+  const galleryPhotos = customPhotos.length ? customPhotos : googlePhotos;
   return (
     <article className="shared-hotel">
       <div className="shared-hotel-copy">
@@ -2459,19 +2487,7 @@ function SharedHotel({ hotel, index, sharedId, date }: { hotel: HotelReservation
           <span>{hotel.refundable ? "Reembolsável" : "Não reembolsável"}</span>
         </div>
       </div>
-      {photos.length > 0 && sharedId ? <div className={`shared-hotel-gallery shared-hotel-gallery-${Math.min(photos.length, 4)}`}>
-        {photos.map((name, photoIndex) => <button key={name} type="button" onClick={() => setSelectedPhoto(name)} aria-label={`Ampliar foto ${photoIndex + 1} de ${hotel.name || "hospedagem"}`}>
-          <img src={photoUrl(name)} alt={`${hotel.name || "Hospedagem"} — foto ${photoIndex + 1}`} loading="lazy" decoding="async" onError={() => setFailedPhotos((current) => current.includes(name) ? current : [...current, name])} />
-          <span>Ampliar</span>
-        </button>)}
-      </div> : null}
-      {selectedPhoto ? <div className="shared-photo-lightbox" role="dialog" aria-modal="true" aria-label={`Foto ampliada de ${hotel.name || "hospedagem"}`} onClick={() => setSelectedPhoto("")}>
-        <div className="shared-photo-lightbox-content" onClick={(event) => event.stopPropagation()}>
-          <button className="shared-photo-close" type="button" onClick={() => setSelectedPhoto("")} aria-label="Fechar foto ampliada">×</button>
-          <img src={photoUrl(selectedPhoto)} alt={`Foto ampliada de ${hotel.name || "hospedagem"}`} />
-          <a href={photoUrl(selectedPhoto)} target="_blank" rel="noreferrer">Abrir imagem em outra aba</a>
-        </div>
-      </div> : null}
+      <SharedPhotoGallery photos={galleryPhotos} title={hotel.name || "Hospedagem"} />
     </article>
   );
 }
@@ -2894,6 +2910,7 @@ function QuoteEditor({
     ["flights", "Voos"],
     ["cars", "Carros"],
     ["hotels", "Hospedagens"],
+    ["photos", "Fotos"],
     ["insurance", "Seguro Viagem"],
     ["tours", "Passeios"],
     ["transfer", "Transfer"],
@@ -3012,6 +3029,7 @@ function QuoteEditor({
       ) : null}
       {tab === "cars" ? <CarsForm quote={draft} onChange={setDraft} onImport={() => setImportSection("cars")} /> : null}
       {tab === "hotels" ? <HotelsForm quote={draft} onChange={setDraft} onImport={() => setImportSection("hotels")} /> : null}
+      {tab === "photos" ? <PhotosForm quote={draft} onChange={setDraft} /> : null}
       {tab === "insurance" ? (
         <InsuranceForm quote={draft} onChange={setDraft} onImport={() => setImportSection("insurance")} />
       ) : null}
@@ -3929,6 +3947,121 @@ function HotelsForm({
     </SectionBand>
   );
 }
+const MAX_QUOTE_PHOTOS = 12;
+function isQuotePhotoUrl(value: string) {
+  return value.length <= 2000 && /^https:\/\/[^\s"'<>]+$/i.test(value);
+}
+async function quotePhotoFileToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Não foi possível processar a imagem.");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+function PhotosForm({ quote, onChange }: { quote: Quote; onChange: (q: Quote) => void }) {
+  const photos = quote.photos ?? [];
+  const [urlsText, setUrlsText] = useState("");
+  const [message, setMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const setPhotos = (next: string[]) => onChange({ ...quote, photos: next.slice(0, MAX_QUOTE_PHOTOS) });
+  const addPhotos = (incoming: string[]) => {
+    const merged = [...photos];
+    let added = 0;
+    for (const photo of incoming) {
+      if (merged.length >= MAX_QUOTE_PHOTOS) break;
+      if (!merged.includes(photo)) { merged.push(photo); added += 1; }
+    }
+    setPhotos(merged);
+    return added;
+  };
+  const addUrls = () => {
+    const candidates = urlsText.split(/[\s,;]+/).map((item) => item.trim()).filter(Boolean);
+    const valid = candidates.filter(isQuotePhotoUrl);
+    const added = addPhotos(valid);
+    setUrlsText("");
+    setMessage(
+      added
+        ? `${added} foto${added === 1 ? "" : "s"} adicionada${added === 1 ? "" : "s"}. Salve o orçamento para publicar no link compartilhado.`
+        : candidates.length
+          ? "Nenhuma URL válida nova: cole endereços https de imagem (Visual, hotelDO, Azul Viagens) que ainda não estejam na galeria."
+          : "Cole pelo menos uma URL de imagem.",
+    );
+  };
+  const addFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setUploading(true);
+    setMessage("");
+    try {
+      const dataUrls: string[] = [];
+      for (const file of Array.from(files).slice(0, MAX_QUOTE_PHOTOS)) {
+        if (!file.type.startsWith("image/")) continue;
+        const dataUrl = await quotePhotoFileToDataUrl(file);
+        if (dataUrl.length <= 2_000_000) dataUrls.push(dataUrl);
+      }
+      const added = addPhotos(dataUrls);
+      setMessage(added ? `${added} foto${added === 1 ? "" : "s"} enviada${added === 1 ? "" : "s"}. Salve o orçamento para publicar no link compartilhado.` : "Nenhuma imagem válida foi adicionada (limite de 12 fotos por orçamento).");
+    } catch {
+      setMessage("Não foi possível processar uma das imagens. Tente outro arquivo.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  const move = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= photos.length) return;
+    const next = [...photos];
+    [next[index], next[target]] = [next[target], next[index]];
+    setPhotos(next);
+  };
+  const makeCover = (index: number) => setPhotos([photos[index], ...photos.filter((_, itemIndex) => itemIndex !== index)]);
+  return (
+    <div className="grid gap-4">
+      <Panel title="Fotos — galeria do link compartilhado">
+        <p className="text-sm text-slate-400">
+          Cole as URLs das fotos da hospedagem/destino vindas dos portais Visual Turismo, hotelDO ou Azul Viagens (uma por linha, pode colar várias de uma vez) ou envie imagens do computador. A primeira foto é a capa. Com fotos aqui, elas viram a galeria principal do link compartilhado; sem fotos, o link usa as imagens automáticas do Google. Máximo de {MAX_QUOTE_PHOTOS} fotos.
+        </p>
+        <div className="quote-photos-add">
+          <Field label="URLs das fotos (https)">
+            <textarea className="input" rows={4} value={urlsText} onChange={(e) => setUrlsText(e.target.value)} placeholder={"https://.../foto-hotel-1.jpg\nhttps://.../foto-hotel-2.jpg"} />
+          </Field>
+          <div className="quote-photos-actions">
+            <button className="dark-mini" type="button" onClick={addUrls}>Adicionar fotos por URL</button>
+            <label className="dark-mini quote-photos-upload">
+              {uploading ? "Enviando..." : "Enviar imagens"}
+              <input type="file" accept="image/*" multiple disabled={uploading} onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            </label>
+          </div>
+          {message ? <p className="text-sm text-slate-300" role="status">{message}</p> : null}
+        </div>
+        {photos.length ? (
+          <div className="quote-photos-grid">
+            {photos.map((photo, index) => (
+              <figure key={`${photo.slice(0, 80)}-${index}`} className="quote-photo-card">
+                <img src={photo} alt={`Foto ${index + 1} do orçamento`} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                {index === 0 ? <span className="quote-photo-cover">Capa</span> : null}
+                <figcaption>
+                  <span>Foto {index + 1}</span>
+                  <div className="quote-photo-buttons">
+                    <button className="dark-mini" type="button" disabled={index === 0} onClick={() => makeCover(index)}>Definir capa</button>
+                    <button className="dark-mini" type="button" disabled={index === 0} aria-label={`Mover foto ${index + 1} para trás`} onClick={() => move(index, -1)}>←</button>
+                    <button className="dark-mini" type="button" disabled={index === photos.length - 1} aria-label={`Mover foto ${index + 1} para frente`} onClick={() => move(index, 1)}>→</button>
+                    <button className="danger-mini" type="button" onClick={() => setPhotos(photos.filter((_, itemIndex) => itemIndex !== index))}>Remover</button>
+                  </div>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : <p className="text-sm text-slate-400">Nenhuma foto manual ainda. O link compartilhado está usando as fotos automáticas da hospedagem.</p>}
+      </Panel>
+    </div>
+  );
+}
+
 function InsuranceForm({
   quote,
   onChange,

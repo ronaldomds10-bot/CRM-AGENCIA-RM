@@ -3077,3 +3077,23 @@ textarea:focus-visible {
 .option-overrides > label { font-weight: 600; }
 .shared-car-photo { display: block; width: 100%; max-height: 320px; object-fit: cover; margin-bottom: 1rem; border-radius: 8px; border: 1px solid #dbe4ef; }
 .car-photo-preview { display: block; max-width: 320px; margin-top: .5rem; border-radius: 8px; border: 1px solid #dbe4ef; }
+
+/* Aba Fotos do orçamento + galeria manual no link compartilhado */
+.shared-hotel-gallery-4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 700px) {
+  .shared-hotel-gallery-4 { grid-template-columns: repeat(2, 1fr); }
+  .shared-hotel-gallery-4 button:first-child { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+}
+.quote-photos-add { display: grid; gap: .75rem; margin: 1rem 0; }
+.quote-photos-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.quote-photos-upload { cursor: pointer; }
+.quote-photos-upload input { display: none; }
+.quote-photos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }
+.quote-photo-card { position: relative; overflow: hidden; margin: 0; border: 1px solid #1c3148; border-radius: .5rem; background: #0b1a2c; }
+.quote-photo-card > img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.quote-photo-cover { position: absolute; top: .5rem; left: .5rem; border-radius: 999px; background: #ffc83d; padding: .2rem .55rem; color: #07111f; font-size: .68rem; font-weight: 900; }
+.quote-photo-card figcaption { display: grid; gap: .5rem; padding: .65rem; color: #d6eaff; font-size: .8rem; font-weight: 700; }
+.quote-photo-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
+.quote-photo-buttons button:disabled { opacity: .45; cursor: not-allowed; }
+.theme-light .quote-photo-card { border-color: var(--line); background: #fff; }
+.theme-light .quote-photo-card figcaption { color: #294963; }
