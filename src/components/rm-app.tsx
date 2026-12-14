@@ -2435,33 +2435,61 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
 }
 function SharedPhotoGallery({ photos: rawPhotos, title }: { photos: string[]; title: string }) {
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
-  const [selectedPhoto, setSelectedPhoto] = useState("");
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const touchStartXRef = useRef<number | null>(null);
   const photos = rawPhotos.slice(0, 12).filter((photo) => !failedPhotos.includes(photo));
+  const selectedPhoto = selectedIndex >= 0 ? photos[selectedIndex] ?? "" : "";
+  const stepPhoto = (direction: 1 | -1) => {
+    setSelectedIndex((current) => current < 0 || !photos.length ? current : (current + direction + photos.length) % photos.length);
+  };
   useEffect(() => {
-    if (!selectedPhoto) return;
+    if (selectedIndex < 0) return;
     const previousOverflow = document.body.style.overflow;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelectedPhoto(""); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedIndex(-1);
+      else if (event.key === "ArrowRight") stepPhoto(1);
+      else if (event.key === "ArrowLeft") stepPhoto(-1);
+    };
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [selectedPhoto]);
+    // stepPhoto usa o total atual de fotos; reassina quando ele muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIndex >= 0, photos.length]);
   if (!photos.length) return null;
   return (
     <>
       <div className={`shared-hotel-gallery shared-hotel-gallery-${Math.min(photos.length, 4)}`}>
-        {photos.map((photo, photoIndex) => <button key={`${photo.slice(0, 80)}-${photoIndex}`} type="button" onClick={() => setSelectedPhoto(photo)} aria-label={`Ampliar foto ${photoIndex + 1} de ${title}`}>
+        {photos.map((photo, photoIndex) => <button key={`${photo.slice(0, 80)}-${photoIndex}`} type="button" onClick={() => setSelectedIndex(photoIndex)} aria-label={`Ampliar foto ${photoIndex + 1} de ${title}`}>
           <img src={photo} alt={`${title} — foto ${photoIndex + 1}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedPhotos((current) => current.includes(photo) ? current : [...current, photo])} />
           <span>Ampliar</span>
         </button>)}
       </div>
-      {selectedPhoto ? <div className="shared-photo-lightbox" role="dialog" aria-modal="true" aria-label={`Foto ampliada de ${title}`} onClick={() => setSelectedPhoto("")}>
-        <div className="shared-photo-lightbox-content" onClick={(event) => event.stopPropagation()}>
-          <button className="shared-photo-close" type="button" onClick={() => setSelectedPhoto("")} aria-label="Fechar foto ampliada">×</button>
-          <img src={selectedPhoto} alt={`Foto ampliada de ${title}`} referrerPolicy="no-referrer" />
-          {selectedPhoto.startsWith("https://") ? <a href={selectedPhoto} target="_blank" rel="noreferrer">Abrir imagem em outra aba</a> : null}
+      {selectedPhoto ? <div className="shared-photo-lightbox" role="dialog" aria-modal="true" aria-label={`Foto ${selectedIndex + 1} de ${photos.length} de ${title}`} onClick={() => setSelectedIndex(-1)}>
+        <div
+          className="shared-photo-lightbox-content"
+          onClick={(event) => event.stopPropagation()}
+          onTouchStart={(event) => { touchStartXRef.current = event.touches[0]?.clientX ?? null; }}
+          onTouchEnd={(event) => {
+            const startX = touchStartXRef.current;
+            touchStartXRef.current = null;
+            if (startX === null || photos.length < 2) return;
+            const deltaX = (event.changedTouches[0]?.clientX ?? startX) - startX;
+            if (deltaX <= -40) stepPhoto(1);
+            else if (deltaX >= 40) stepPhoto(-1);
+          }}
+        >
+          <button className="shared-photo-close" type="button" onClick={() => setSelectedIndex(-1)} aria-label="Fechar foto ampliada">×</button>
+          {photos.length > 1 ? <button className="shared-photo-nav shared-photo-nav-prev" type="button" onClick={() => stepPhoto(-1)} aria-label="Foto anterior">‹</button> : null}
+          <img key={selectedPhoto} src={selectedPhoto} alt={`${title} — foto ${selectedIndex + 1} de ${photos.length}`} referrerPolicy="no-referrer" />
+          {photos.length > 1 ? <button className="shared-photo-nav shared-photo-nav-next" type="button" onClick={() => stepPhoto(1)} aria-label="Próxima foto">›</button> : null}
+          <div className="shared-photo-lightbox-footer">
+            {photos.length > 1 ? <span className="shared-photo-counter" aria-live="polite">{selectedIndex + 1} / {photos.length}</span> : null}
+            {selectedPhoto.startsWith("https://") ? <a href={selectedPhoto} target="_blank" rel="noreferrer">Abrir imagem em outra aba</a> : null}
+          </div>
         </div>
       </div> : null}
     </>
