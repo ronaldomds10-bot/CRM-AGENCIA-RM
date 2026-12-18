@@ -30,7 +30,7 @@ type CurrentUser = { id: string; email: string; name: string; role: UserRole; ag
 type ManagedUser = { id: string; email: string; name: string; role: UserRole; active: boolean; created_at: string; agency_id: string | null; agency_name?: string | null };
 type Agency = { id: string; name: string; slug: string; active: boolean; user_count: number };
 const isManagerRole = (role: UserRole) => role === "super_admin" || role === "agency_admin";
-type QuoteTab = "trip" | "options" | "flights" | "cars" | "hotels" | "photos" | "insurance" | "tours" | "transfer" | "import";
+type QuoteTab = "trip" | "options" | "flights" | "cars" | "hotels" | "cruise" | "photos" | "insurance" | "tours" | "transfer" | "import";
 type Status = "cotacao" | "aguardando" | "emitido" | "cancelado";
 type Airport = { i: string; c: string; n: string; p: string };
 type Passenger = { id: string; name: string; surname: string; ticket: string; checkedBags: number; carryOnBags: number; backpacks: number };
@@ -250,6 +250,7 @@ type QuoteOption = {
   transfers?: TransferReservation[];
 };
 type Quote = {
+  cruise?: Cruise;
   id: string;
   ownerId?: string;
   assignedUserId?: string | null;
@@ -1118,7 +1119,7 @@ function openQuotePdfLegacy(quote: Quote, settings: AppSettings, downloadName?: 
   text(settings.contactPhone, 125, 62, 7, muted);
   text(settings.contactEmail, 125, 67, 7, muted);
   let y = 84;
-  text("Voos", 15, y, 12, dark, "bold"); y += 6;
+  if (!cruiseRows(quote).length) { text("Voos", 15, y, 12, dark, "bold"); y += 6; }
   const renderFlight = (flight: Flight, title: string) => {
     card(15, y, 180, 55);
     pdf.setFillColor(flight.airline.toLowerCase().includes("gol") ? 250 : 25, flight.airline.toLowerCase().includes("gol") ? 108 : 75, flight.airline.toLowerCase().includes("gol") ? 31 : 155);
@@ -1161,6 +1162,7 @@ function openQuotePdfLegacy(quote: Quote, settings: AppSettings, downloadName?: 
       text(noteLine, 21, y, 8, dark); y += 4.5;
     }
   };
+  renderLegacyExtra("Cruzeiro", cruiseSummary(quote));
   renderLegacyExtra("Passeios", quote.tours.map(tourSummary).join("\n\n"));
   renderLegacyExtra("Transfer", quote.transfers.map(transferSummary).join("\n\n"));
   renderLegacyExtra("Detalhes do orçamento", quote.notes.trim());
@@ -1436,6 +1438,7 @@ async function openQuotePdf(quote: Quote, settings: AppSettings, downloadName?: 
       if (offset < wrapped.length) { pdf.addPage(); page(); y = 12; }
     }
   };
+  if (cruiseSummary(quote)) renderExtraSection("Cruzeiro", [cruiseSummary(quote)]);
   renderExtraSection("Passeios", quote.tours.map((tour, index) => `Passeio ${index + 1}\n${tourSummary(tour)}`));
   renderExtraSection("Transfer", quote.transfers.map((transfer, index) => `Transfer ${index + 1}\n${transferSummary(transfer)}`));
   if (quote.notes.trim()) renderExtraSection("Detalhes do orçamento", [quote.notes.trim()]);
@@ -1824,7 +1827,7 @@ export function RMApp() {
           if (!response.ok) throw new Error("Orçamento compartilhado indisponível.");
           return response.json() as Promise<SharedQuote>;
         })
-        .then((payload) => { if (active) { setSharedQuote(payload); setRemoteError(""); } })
+        .then((payload) => { if (active) { setSharedQuote({ ...payload, quote: withCruise(payload.quote) }); setRemoteError(""); } })
         .catch(() => { if (active) setRemoteError("Não foi possível abrir este orçamento compartilhado."); })
         .finally(() => { if (active) setReady(true); });
       loadSharedQuote();
@@ -2280,6 +2283,82 @@ function LogoutIcon() {
     </svg>
   );
 }
+const cruiseFields = {
+  company: "Companhia marítima", ship: "Navio", cabin: "Cabine e categoria",
+  guests: "Passageiros", departure: "Porto de embarque", arrival: "Porto de desembarque",
+  embark: "Data de embarque", disembark: "Data de desembarque",
+  itinerary: "Roteiro dia a dia", included: "Incluído", excluded: "Não incluído", terms: "Condições da tarifa",
+};
+type Cruise = Partial<Record<keyof typeof cruiseFields, string>>;
+const cruiseKeys = Object.keys(cruiseFields) as (keyof Cruise)[];
+
+// Adapt only the old ship-as-hotel template, leaving genuine pre/post stays intact.
+function withCruise(quote: Quote): Quote {
+  const hotel = quote.hotel;
+  if (quote.cruise || quote.isIssue || !/^Cruzeiro\s/i.test(quote.destination) || hotel.address || hotel.photoNames?.length || quote.options?.length || quote.hotelOptions?.length) return quote;
+  const ship = /^Navio\s+(.+?)\s+[—–-]\s+embarque\s+(.+)$/i.exec(hotel.name);
+  const parts = /^Cruzeiro\s+(.+?)\s+—\s+(.+?), para (.+?) em cabine (.+?)\. (.+?) Roteiro:\s*(.+?)\. Incluso:\s*(.+?)\. Não incluso:\s*(.+?)\. (.+)$/i.exec(quote.notes);
+  if (!ship || !parts || ship[1] !== parts[1] || hotel.checkin !== quote.startDate || hotel.checkout !== quote.endDate) return quote;
+  if (parts[2] !== ((Date.parse(hotel.checkout) - Date.parse(hotel.checkin)) / 86400000) + " noites, " + hotel.checkin.slice(8) + " a " + hotel.checkout.split("-").reverse().join("/")) return quote;
+  return { ...quote, hotel: blankQuote().hotel, notes: [parts[5], parts[9]].join("\n"),
+    cruise: { ship: ship[1], departure: ship[2], guests: parts[3], cabin: parts[4],
+      itinerary: parts[6].split(/\s*•\s*/).join("\n"), included: parts[7], excluded: parts[8], embark: hotel.checkin, disembark: hotel.checkout } };
+}
+
+function cruiseRows(quote: Quote) {
+  const c = quote.cruise;
+  if (!c) return [];
+  const rows = cruiseKeys.flatMap(key => c[key]?.trim() ? [{ key: String(key), label: cruiseFields[key], value: key === "embark" || key === "disembark" ? c[key]!.split("-").reverse().join("/") : c[key]!.trim() }] : []);
+  if (!rows.length) return [];
+  const nights = (Date.parse(c.disembark || "") - Date.parse(c.embark || "")) / 86400000;
+  if (nights > 0 && Number.isInteger(nights)) rows.push({ key: "duration", label: "Duração", value: nights + (nights === 1 ? " noite" : " noites") });
+  return rows;
+}
+
+function cruiseSummary(quote: Quote) {
+  return cruiseRows(quote).map(row => row.label + ": " + row.value).join("\n");
+}
+
+function CruiseForm({ quote, onChange }: { quote: Quote; onChange: (q: Quote) => void }) {
+  const c = quote.cruise ?? {};
+  return <Panel title="Cruzeiro">
+    <p className="mb-4 text-sm">Informe as datas a bordo para calcular as noites. O preço total e o período do pacote ficam em Dados da viagem. Salve antes de compartilhar.</p>
+    <div className="form-grid">
+      {cruiseKeys.map(key => {
+        const multiline = ["itinerary", "included", "excluded", "terms"].includes(key);
+        const props = {
+          className: "input", value: c[key] ?? "", maxLength: multiline ? 3000 : 240,
+          onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+            onChange({ ...quote, cruise: { ...c, [key]: event.target.value } }),
+        };
+        return <Field key={key} label={cruiseFields[key]} className={multiline ? "trip-notes-field" : ""}>
+          {multiline ? <textarea {...props} rows={key === "itinerary" ? 6 : 3} placeholder={key === "itinerary" ? "Uma escala por linha, com data, porto, chegada e saída" : ""} /> : <input {...props} type={key === "embark" || key === "disembark" ? "date" : "text"} min={key === "disembark" ? c.embark : undefined} max={key === "embark" ? c.disembark : undefined} />}
+        </Field>;
+      })}
+    </div>
+    {cruiseRows(quote).length > 0 && <button type="button" className="danger-mini" onClick={() => {
+      if (window.confirm("Remover os dados do cruzeiro deste orçamento?")) onChange({ ...quote, cruise: undefined });
+    }}>Remover cruzeiro</button>}
+  </Panel>;
+}
+
+function SharedCruise({ quote }: { quote: Quote }) {
+  const rows = cruiseRows(quote);
+  if (!rows.length) return null;
+  return <section className="shared-section">
+    <h2>Cruzeiro{quote.cruise?.ship ? " · " + quote.cruise.ship : ""}</h2>
+    <dl className="grid gap-4 sm:grid-cols-2" style={{overflowWrap:"anywhere"}}>
+      {rows.filter(row => row.key !== "ship").map(row =>
+        <div key={row.key} className={["itinerary","terms"].includes(row.key) ? "sm:col-span-2" : ""}>
+          <dt className="mb-1 text-sm font-bold text-blue-900">{row.label}</dt>
+          <dd className="shared-notes">{row.key === "itinerary" ?
+            <ol className="grid gap-2">{row.value.split(/\n+/).filter(Boolean).map((line, i) =>
+              <li key={i} className="border-l-4 border-orange-400 bg-slate-50 px-3 py-2">{line}</li>)}</ol> : row.value}</dd>
+        </div>)}
+    </dl>
+  </section>;
+}
+
 function SharedQuotePage({ quote, settings }: SharedQuote) {
   const date = (value: string) => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" }) : "Data a confirmar";
   const installmentDialogRef = useRef<HTMLDialogElement>(null);
@@ -2354,6 +2433,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
     `Período: ${date(quote.startDate)} a ${date(quote.endDate)}`,
     ...outboundFlights.map((flight, index) => flightMessage(flight, `Ida${index ? ` ${index + 1}` : ""}`)),
     ...returnFlights.map((flight, index) => flightMessage(flight, `Volta${index ? ` ${index + 1}` : ""}`)),
+    cruiseSummary(quote) ? "Cruzeiro\n" + cruiseSummary(quote) : "",
     ...hotels.map(({ hotel }, index) => `Hospedagem ${index + 1}: ${hotel.name || "Hotel a confirmar"} · ${date(hotel.checkin)} ${hotel.checkinTime || ""} até ${date(hotel.checkout)} ${hotel.checkoutTime || ""}`.trim()),
     effCar.pickupAddress ? `Carro: retirada em ${effCar.pickupAddress}, ${date(effCar.pickupDate)} ${effCar.pickupTime || ""}; devolução em ${effCar.returnAddress || effCar.pickupAddress}, ${date(effCar.returnDate)} ${effCar.returnTime || ""}.` : "",
     effInsurance.description || effInsurance.provider || effInsurance.plan ? `Seguro viagem: ${effInsurance.description || [effInsurance.provider, effInsurance.plan].filter(Boolean).join(" · ")}` : "",
@@ -2379,7 +2459,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
       </header>
       <div className="shared-content">
         <section className="shared-hero">
-          <div><small>Sua viagem para</small><h1>{quote.destination || "Destino especial"}</h1><p>{date(quote.startDate)} - {date(quote.endDate)}</p></div>
+          <div><small>{cruiseRows(quote).length ? "Seu roteiro" : "Sua viagem para"}</small><h1>{quote.destination || "Destino especial"}</h1><p>{date(quote.startDate)} - {date(quote.endDate)}</p></div>
           <div><strong>Uma experiência feita para você</strong><p>Confira todos os detalhes preparados para sua viagem.</p></div>
         </section>
         {multiOptions && activeOption ? <section className="shared-section shared-options">
@@ -2390,7 +2470,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
               const hotel = allHotels[option.hotelIndex];
               return <button key={option.id || index} type="button" role="option" aria-selected={index === selectedOptionIndex} className={`shared-option-tab${index === selectedOptionIndex ? " shared-option-tab-active" : ""}`} onClick={() => setSelectedOptionIndex(index)}>
                 <strong>{option.label || `Opção ${index + 1}`}</strong>
-                <span>{hotel?.name || "Hospedagem a confirmar"}</span>
+                <span>{hotel?.name || quote.cruise?.ship || "Hospedagem a confirmar"}</span>
                 {option.recommended ? <span className="shared-option-tab-badge">Recomendada</span> : null}
                 {quote.showValues ? <span className="shared-option-tab-price">{money(option.cashPrice)}</span> : null}
               </button>;
@@ -2414,6 +2494,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
         </nav>
         {outboundFlights.length || returnFlights.length ? <section className="shared-itinerary" aria-label="Voos"><SharedFlightSequence flights={outboundFlights} direction="ida" airports={airports} timeZones={airportTimeZones} /><SharedFlightSequence flights={returnFlights} direction="volta" airports={airports} timeZones={airportTimeZones} /></section> : null}
         {effCar.pickupAddress ? <section className="shared-section"><h2>Reservas de carro</h2>{effCar.imageUrl ? <img className="shared-car-photo" src={effCar.imageUrl} alt={effCar.models || "Carro reservado"} loading="lazy" decoding="async" /> : null}<p><strong>Retirada:</strong> {effCar.pickupAddress} em {date(effCar.pickupDate)}</p><p><strong>Devolução:</strong> {effCar.returnAddress} em {date(effCar.returnDate)}</p><p>{effCar.models}</p></section> : null}
+        <SharedCruise quote={quote} />
         {hotels.length ? <section className="shared-section"><h2>Hospedagem</h2><div className="shared-hotels">{hotels.map(({ hotel, index }, position) => <SharedHotel key={`${hotel.name}-${index}`} hotel={hotel} index={multiOptions ? 0 : index} sharedId={sharedId} date={date} customPhotos={position === 0 ? quote.photos ?? [] : []} />)}</div></section> : (quote.photos ?? []).length ? <section className="shared-section"><h2>Fotos</h2><SharedPhotoGallery photos={quote.photos ?? []} title={quote.destination || "Viagem"} /></section> : null}
         {effTours.length ? <section className="shared-section"><h2>Passeios</h2>{effTours.map((tour, index) => <article key={`${tour.name}-${index}`} className="shared-hotel-copy"><small>Passeio {index + 1}</small><h3>{tour.name}</h3><p>{[tour.provider, tour.date ? date(tour.date) : ""].filter(Boolean).join(" · ")}</p><p className="shared-notes">{tour.description}</p>{tour.observation ? <p className="shared-notes">{tour.observation}</p> : null}</article>)}</section> : null}
         {effTransfers.length ? <section className="shared-section"><h2>Transfer</h2>{effTransfers.map((transfer, index) => <article key={`${transfer.name}-${index}`} className="shared-hotel-copy"><small>Transfer {index + 1}</small><h3>{transfer.name}</h3><p>{[transfer.provider, transfer.date ? date(transfer.date) : "", transfer.category].filter(Boolean).join(" · ")}</p><p>{transfer.outboundOrigin} → {transfer.outboundDestination}</p>{transfer.returnOrigin || transfer.returnDestination ? <p>{transfer.returnOrigin} → {transfer.returnDestination}</p> : null}<p className="shared-notes">{transfer.description}</p>{transfer.observation ? <p className="shared-notes">{transfer.observation}</p> : null}</article>)}</section> : null}
@@ -2852,7 +2933,7 @@ function QuotesGrid({
     return weeks === 0 ? "Criado nesta semana" : `Há ${weeks} semana${weeks === 1 ? "" : "s"}`;
   };
   const downloadQuote = (quote: Quote) => openQuotePdf(
-    quote,
+    withCruise(quote),
     settings,
     pdfFileName("orcamento", quote.destination || quote.name),
   );
@@ -2926,7 +3007,7 @@ function QuoteEditor({
   onSave: (quote: Quote) => void;
   onDelete: (id: string) => void;
 }) {
-  const [draft, setDraft] = useState(quote);
+  const [draft, setDraft] = useState(() => withCruise(quote));
   const [importSection, setImportSection] = useState<"cars" | "hotels" | "insurance" | null>(null);
   const [sharePending, setSharePending] = useState(false);
   const [shareError, setShareError] = useState("");
@@ -2938,6 +3019,7 @@ function QuoteEditor({
     ["flights", "Voos"],
     ["cars", "Carros"],
     ["hotels", "Hospedagens"],
+    ["cruise", "Cruzeiros"],
     ["photos", "Fotos"],
     ["insurance", "Seguro Viagem"],
     ["tours", "Passeios"],
@@ -3057,6 +3139,7 @@ function QuoteEditor({
       ) : null}
       {tab === "cars" ? <CarsForm quote={draft} onChange={setDraft} onImport={() => setImportSection("cars")} /> : null}
       {tab === "hotels" ? <HotelsForm quote={draft} onChange={setDraft} onImport={() => setImportSection("hotels")} /> : null}
+      {tab === "cruise" ? <CruiseForm quote={draft} onChange={setDraft} /> : null}
       {tab === "photos" ? <PhotosForm quote={draft} onChange={setDraft} /> : null}
       {tab === "insurance" ? (
         <InsuranceForm quote={draft} onChange={setDraft} onImport={() => setImportSection("insurance")} />
@@ -7094,6 +7177,7 @@ function PreviewModal({
           <strong>RM Partiu Viagens</strong>
           <h3>{quote.destination}</h3>
           <p>{text}</p>
+          <SharedCruise quote={quote} />
           <p>{quote.notes}</p>
           {quote.showValues ? (
             <p className="document-price">

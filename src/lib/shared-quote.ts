@@ -113,9 +113,20 @@ function publicOption(value: unknown) {
   };
 }
 
+function publicCruise(value: unknown) {
+  const cruise = object(value);
+  const entries = ["company", "ship", "cabin", "guests", "departure", "arrival", "embark", "disembark", "itinerary", "included", "excluded", "terms"].flatMap(key => {
+    const max = ["itinerary", "included", "excluded", "terms"].includes(key) ? 3000 : 240;
+    const clean = string(cruise[key], max).split(/\r?\n/).map(line => sanitizePublicText(line, max)).filter(Boolean).join("\n");
+    return clean ? [[key, clean]] : [];
+  });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 export function publicQuoteDto(value: unknown) {
   const quote = object(value);
   return {
+    cruise: publicCruise(quote.cruise),
     id: string(quote.id, 100), createdAt: string(quote.createdAt, 40), name: string(quote.name, 200), client: string(quote.client, 200), destination: string(quote.destination, 300),
     route: string(quote.route, 300), startDate: string(quote.startDate, 10), endDate: string(quote.endDate, 10), status: string(quote.status, 30), cashPrice: number(quote.cashPrice),
     notes: sanitizePublicText(quote.notes, 3_000), showValues: boolean(quote.showValues), installments: string(quote.installments, 40), paymentOption: string(quote.paymentOption, 200),
