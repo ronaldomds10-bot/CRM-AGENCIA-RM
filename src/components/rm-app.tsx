@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { parseFlightPrint } from "@/lib/flight-print";
 import { parseSmilesDocument, returnFlightIndex } from "@/lib/travel-document";
 import { flightDurationMinutes } from "@/lib/flight-duration";
+import { registeredAirlines, resolveAirline, registeredAirlineCode, displayAirlineName, airlineMark, airlineLogoUrl, normalizeAirlineName as normalizedAirlineName } from "@/lib/airlines";
 import { createEmissionPdf, loadFonts } from "@/lib/emission-pdf";
 import CpfControl from "@/components/cpf-control";
 import MilesTrading from "@/components/miles-trading";
@@ -57,32 +58,6 @@ type ImportedFlightData = {
   flights?: ImportedFlight[];
 };
 
-const registeredAirlines = [
-  { name: "Arajet", code: "DM" },
-  { name: "Azul", code: "AD" },
-  { name: "GOL", code: "G3" },
-  { name: "LATAM", code: "LA" },
-  { name: "Aeroméxico", code: "AM" },
-  { name: "American Airlines", code: "AA" },
-  { name: "KLM", code: "KL" },
-  { name: "Aerolineas Argentinas", code: "AR" },
-  { name: "Air China", code: "CA" },
-  { name: "Royal Air Maroc", code: "AT" },
-  { name: "Iberia", code: "IB" },
-  { name: "TAP", code: "TP" },
-] as const;
-
-const normalizedAirlineName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-const registeredAirlineCode = (airline: string, flightCode = "") => {
-  const normalized = normalizedAirlineName(airline);
-  const match = registeredAirlines.find((item) => normalized.includes(normalizedAirlineName(item.name)));
-  return match?.code ?? registeredAirlines.find((item) => flightCode.trim().toUpperCase().startsWith(item.code))?.code ?? "";
-};
-const airlineLogoUrl = (airline: string, flightCode = "") => {
-  const code = registeredAirlineCode(airline, flightCode);
-  if (code === "DM") return "/airlines/arajet.png";
-  return code ? `/api/airlines/logo?code=${encodeURIComponent(code)}` : "";
-};
 
 let airportCache: Airport[] | null = null;
 let airportTimeZoneCache: Record<string, string> | null = null;
@@ -1248,9 +1223,10 @@ async function openQuotePdf(quote: Quote, settings: AppSettings, downloadName?: 
   const airlineLogos = new Map<string, string>();
   const allFlights = [quote.flightOut, ...(quote.flightOutSegments ?? []), quote.flightBack, ...(quote.flightBackSegments ?? [])];
   await Promise.all(allFlights.map(async (flight) => {
-    if (!flight.airline || airlineLogos.has(flight.airline)) return;
+    const label = displayAirlineName(flight.airline, flight.code);
+    if (airlineLogos.has(label)) return;
     const code = registeredAirlineCode(flight.airline, flight.code);
-    airlineLogos.set(flight.airline, code ? await airlineLogoData(code) : "");
+    airlineLogos.set(label, code ? await airlineLogoData(code) : "");
   }));
   const timeZones = airportTimeZoneCache ?? await fetch("/airport-timezones.json")
     .then((response) => response.ok ? response.json() as Promise<Record<string, string>> : null)
@@ -1335,8 +1311,8 @@ async function openQuotePdf(quote: Quote, settings: AppSettings, downloadName?: 
     ensureSpace(82.25);
     const isOutbound = title.startsWith("Ida");
     card(margin, y, contentWidth, 82.25, 5);
-    const logo = airlineLogos.get(flight.airline);
-    if (!logo || !addContainedPdfImage(pdf, logo, 14, y + 10.5, 28.7, 8.4)) center((flight.airline || "Companhia aérea").toUpperCase(), 28, y + 18, 12, ink, "bold", 34);
+    const logo = airlineLogos.get(displayAirlineName(flight.airline, flight.code));
+    if (!logo || !addContainedPdfImage(pdf, logo, 14, y + 10.5, 28.7, 8.4)) center(displayAirlineName(flight.airline, flight.code).toUpperCase(), 28, y + 18, 12, ink, "bold", 34);
     if (takeoffPng) pdf.addImage(takeoffPng, "PNG", 65.1, y + 8.4, 5.25, 5.25);
     text("Saindo de", 73.5, y + 10.5, 7, muted);
     text(`${airportCity(flight.from)} (${airportCode(flight.from)})`, 73.5, y + 14.7, 9, ink, "normal", { maxWidth: 35 });
@@ -2603,7 +2579,7 @@ function SharedHotel({ hotel, index, sharedId, date, customPhotos = [] }: { hote
 function AirlineLogo({ flight }: { flight: Flight }) {
   const [failed, setFailed] = useState(false);
   const logo = airlineLogoUrl(flight.airline, flight.code);
-  if (!logo || failed) return <span className="shared-airline-mark" aria-hidden="true">{registeredAirlineCode(flight.airline, flight.code) || (flight.airline || "AR").slice(0, 2).toUpperCase()}</span>;
+  if (!logo || failed) return <span className="shared-airline-mark" aria-hidden="true">{airlineMark(flight.airline, flight.code)}</span>;
   return <img className="shared-airline-logo" src={logo} alt="" onError={() => setFailed(true)} />;
 }
 type SharedIconKind = "plane" | "lock" | "pin" | "users" | "refresh" | "paw" | "suitcase" | "bag" | "backpack" | "person" | "mail" | "phone" | "building";
@@ -2651,7 +2627,7 @@ function SharedFlight({ flight, title, airports, timeZones, detailsFlight }: { f
     <div className="shared-flight-group">
       <article className="shared-flight">
         <div className="shared-flight-top"><span className="shared-direction"><SharedIcon kind="plane" /><span>{title}</span></span><span className="shared-cabin"><SharedIcon kind="lock" />{flight.cabinClass || "Econômica"}</span></div>
-        <div className="shared-carrier"><AirlineLogo flight={flight} /><strong>{flight.airline || "Companhia a confirmar"}</strong>{flight.code ? <small>{flight.code}</small> : null}</div>
+        <div className="shared-carrier"><AirlineLogo flight={flight} /><strong>{displayAirlineName(flight.airline, flight.code)}</strong>{flight.code ? <small>{flight.code}</small> : null}</div>
         <div className="shared-flight-dates"><span>{shortDate(flight.date)}</span><span>{shortDate(flight.arrivalDate || flight.date)}</span></div>
         <div className="shared-route"><div><strong>{flight.departTime || "--:--"}</strong><b>{from.iata}</b><span>{from.city}</span></div><div className="shared-route-track"><span>{duration}</span><i><SharedIcon kind="plane" /></i><small>Duração do voo</small></div><div><strong>{flight.arriveTime || "--:--"}</strong><b>{to.iata}</b><span>{to.city}</span></div></div>
         <div className="shared-airports"><div><SharedIcon kind="pin" /><p><strong>Aeroporto de Partida</strong><span>{from.name}</span><span>{from.location}</span></p></div><div><SharedIcon kind="pin" /><p><strong>Aeroporto de Destino</strong><span>{to.name}</span><span>{to.location}</span></p></div></div>
@@ -3475,7 +3451,7 @@ function CompactFlightBlock({ title, flight, onChange, segments, onSegmentsChang
   const searchAirline = () => {
     const code = flight.code.trim().toUpperCase();
     const prefix = code.slice(0, 2);
-    const airline = registeredAirlines.find((item) => item.code === prefix);
+    const airline = resolveAirline("", code);
     onChange({ ...flight, code, airline: airline?.name || flight.airline });
   };
   return (
@@ -3564,7 +3540,7 @@ function FlightSummaryCard({ flight, onChange, label = "Voo", onRemove }: { flig
     <div className="flight-result-meta">
       <label className="flight-result-code-field"><span>{label}</span><input className="flight-result-code" aria-label={`Código do ${label.toLowerCase()}`} placeholder="Código do Voo" value={flight.code} onChange={(event) => {
         const code = event.target.value.toUpperCase();
-        const airline = registeredAirlines.find((item) => code.startsWith(item.code));
+        const airline = resolveAirline("", code);
         onChange({ ...flight, code, airline: airline?.name || flight.airline });
       }} /></label>
       <select className="flight-result-class" aria-label={`Classe do ${label.toLowerCase()}`} value={flight.cabinClass || ""} onChange={(event) => onChange({ ...flight, cabinClass: event.target.value })}><option value="">Classe do voo</option><option>Primeira Classe</option><option>Executiva</option><option>Econômica Premium</option><option>Econômica</option></select>
@@ -3650,9 +3626,8 @@ function FlightBlock({
           </Field>
           <div className="flight-search-actions">
             <button className="light-mini" type="button" onClick={() => {
-              const prefix = flight.code.trim().toUpperCase().slice(0, 2);
-              const airlines: Record<string, string> = { AD: "Azul", G3: "GOL", LA: "LATAM", IB: "Iberia", TP: "TAP" };
-              onChange({ ...flight, airline: airlines[prefix] || flight.airline });
+              const airline = resolveAirline(flight.airline, flight.code);
+              onChange({ ...flight, airline: airline?.name || flight.airline });
             }}>
               Pesquisar
             </button>

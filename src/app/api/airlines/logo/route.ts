@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { PUBLIC_AIRLINE_CODES } from "@/lib/airlines";
 
 export const runtime = "nodejs";
-
-const PUBLIC_AIRLINE_CODES = new Set(["AD", "AA", "AM", "G3", "LA", "KL", "AR", "CA", "AT", "IB", "TP"]);
 
 export async function GET(request: NextRequest) {
   const code = (request.nextUrl.searchParams.get("code") ?? "").trim().toUpperCase();

@@ -4,6 +4,7 @@ import { isAuthorized } from "@/lib/auth";
 import { allowRequest } from "@/lib/rate-limit";
 import { parseSmilesDocument, returnFlightIndex } from "@/lib/travel-document";
 import { isTrustedMutation, readJsonBody, RequestInputError } from "@/lib/security";
+import { resolveAirline } from "@/lib/airlines";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -362,7 +363,7 @@ function mapBoardingPassText(clean: string) {
   const locator = clean.match(/Reserva\s*:?\s*([A-Z0-9]{5,8})/i)?.[1] || "";
   const seat = clean.match(/Assento\s*\n?\s*([A-Z0-9-]+)/i)?.[1] || "";
   const airline = clean.match(/Operado por\s+([^\n]+)/i)?.[1]?.trim() || "";
-  const airlineCode = /azul/i.test(airline) ? "AD" : /latam/i.test(airline) ? "LA" : /\bgol\b/i.test(airline) ? "G3" : "";
+  const airlineCode = resolveAirline(airline)?.code ?? "";
   const carryOnBags = /bagagem de m[aã]o/i.test(clean) ? 1 : 0;
   const carryOnWeight = Number(clean.match(/bagagem de m[aã]o[\s\S]{0,100}?(\d+)\s*kg/i)?.[1] || 0);
   const flight = pdfFlight("IDA", travelDate, route[3], `${route[1]} - ${route[2].trim()}`, route[7], `${route[5]} - ${route[6].replace(new RegExp(`\\s*\\(${route[5]}\\)`, "i"), "").trim()}`, 1);
