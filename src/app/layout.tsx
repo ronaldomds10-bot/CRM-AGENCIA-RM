@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { NativeDatePickers } from "@/components/native-date-pickers";
+import { Analytics } from "@/components/analytics";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({
     <html lang="pt-BR" suppressHydrationWarning>
       <body suppressHydrationWarning>
         <NativeDatePickers />
+        <Analytics />
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{

@@ -10,6 +10,7 @@ import { registeredAirlines, resolveAirline, registeredAirlineCode, displayAirli
 import { createEmissionPdf, loadFonts } from "@/lib/emission-pdf";
 import CpfControl from "@/components/cpf-control";
 import MilesTrading from "@/components/miles-trading";
+import { captureEvent } from "@/lib/analytics";
 
 type ViewKey =
   | "dashboard"
@@ -2338,6 +2339,14 @@ function SharedCruise({ quote }: { quote: Quote }) {
 function SharedQuotePage({ quote, settings }: SharedQuote) {
   const date = (value: string) => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" }) : "Data a confirmar";
   const installmentDialogRef = useRef<HTMLDialogElement>(null);
+  const viewedRef = useRef(false);
+  useEffect(() => {
+    // Só orçamento público (?share=); sem nenhum dado do cliente/orçamento.
+    if (viewedRef.current) return;
+    if (!new URLSearchParams(window.location.search).has("share")) return;
+    viewedRef.current = true;
+    captureEvent("orcamento_visualizado");
+  }, []);
   const [airports, setAirports] = useState<Airport[]>(airportCache ?? []);
   const [airportTimeZones, setAirportTimeZones] = useState<Record<string, string> | null>(airportTimeZoneCache);
   useEffect(() => {
@@ -2422,6 +2431,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
   ].filter(Boolean).join("\n");
   const contactWhatsAppUrl = phone ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(contactMessage)}` : "";
   const shareOnWhatsApp = () => {
+    captureEvent("whatsapp_click", { origem: "orcamento", acao: "compartilhar" });
     const period = `${date(quote.startDate)} a ${date(quote.endDate)}`;
     const price = quote.showValues ? ` Valor: ${money(quote.cashPrice)}.` : "";
     const message = `Olá! Confira meu orçamento de viagem para ${quote.destination || "o destino selecionado"}, de ${period}.${price}\n\n${window.location.href}`;
@@ -2444,7 +2454,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
           <div className="shared-options-list" id="shared-options-list" role="listbox" aria-label="Opções do orçamento">
             {sharedOptions.map((option, index) => {
               const hotel = allHotels[option.hotelIndex];
-              return <button key={option.id || index} type="button" role="option" aria-selected={index === selectedOptionIndex} className={`shared-option-tab${index === selectedOptionIndex ? " shared-option-tab-active" : ""}`} onClick={() => setSelectedOptionIndex(index)}>
+              return <button key={option.id || index} type="button" role="option" aria-selected={index === selectedOptionIndex} className={`shared-option-tab${index === selectedOptionIndex ? " shared-option-tab-active" : ""}`} onClick={() => { if (index !== selectedOptionIndex) captureEvent("orcamento_opcao_trocada", { opcao: index + 1 }); setSelectedOptionIndex(index); }}>
                 <strong>{option.label || `Opção ${index + 1}`}</strong>
                 <span>{hotel?.name || quote.cruise?.ship || "Hospedagem a confirmar"}</span>
                 {option.recommended ? <span className="shared-option-tab-badge">Recomendada</span> : null}
@@ -2465,7 +2475,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
           <button onClick={shareOnWhatsApp}>Compartilhar</button>
           <a href={calendarUrl} target="_blank" rel="noreferrer">Adicionar ao Google Agenda</a>
           {phone ? <a href={`tel:+55${phone}`}>Ligar para atendente</a> : null}
-          {phone ? <a href={contactWhatsAppUrl} target="_blank" rel="noreferrer">WhatsApp</a> : null}
+          {phone ? <a href={contactWhatsAppUrl} target="_blank" rel="noreferrer" onClick={() => captureEvent("whatsapp_click", { origem: "orcamento", acao: "contato" })}>WhatsApp</a> : null}
           {settings.instagram ? <a href={`https://instagram.com/${settings.instagram.replace("@", "")}`} target="_blank" rel="noreferrer">Instagram</a> : null}
         </nav>
         {outboundFlights.length || returnFlights.length ? <section className="shared-itinerary" aria-label="Voos"><SharedFlightSequence flights={outboundFlights} direction="ida" airports={airports} timeZones={airportTimeZones} /><SharedFlightSequence flights={returnFlights} direction="volta" airports={airports} timeZones={airportTimeZones} /></section> : null}
@@ -2482,7 +2492,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
             <div className="shared-cta-value"><span>Valor no Pix:</span><strong>{money(activePrice)}</strong></div>
             {activeOption?.manualCount && activeOption?.manualValue ? <p className="shared-option-installment">ou {activeOption.manualCount}x de {money(activeOption.manualValue)}{activeOption.manualNote ? ` ${activeOption.manualNote}` : ""}</p> : installment ? <button type="button" className="shared-cta-installment" onClick={() => installmentDialogRef.current?.showModal()} aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 16" width="15" height="12" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1" y="2" width="18" height="12" rx="2" /><path d="M1 6h18" /></svg>Em até {installment.installments}x de {money(installment.installmentValue)}</button> : null}
           </div> : null}
-          <div className="shared-cta-message"><h2>Pronto para confirmar sua viagem?</h2><p>Garanta já sua reserva e prepare-se para uma experiência incrível {quote.destination ? `em ${quote.destination}` : "na sua viagem"}. Nossos atendentes estão prontos para ajudar em cada etapa da sua jornada.</p>{phone ? <a href={contactWhatsAppUrl} target="_blank" rel="noreferrer">Entre em contato</a> : null}</div>
+          <div className="shared-cta-message"><h2>Pronto para confirmar sua viagem?</h2><p>Garanta já sua reserva e prepare-se para uma experiência incrível {quote.destination ? `em ${quote.destination}` : "na sua viagem"}. Nossos atendentes estão prontos para ajudar em cada etapa da sua jornada.</p>{phone ? <a href={contactWhatsAppUrl} target="_blank" rel="noreferrer" onClick={() => captureEvent("whatsapp_click", { origem: "orcamento", acao: "contato" })}>Entre em contato</a> : null}</div>
         </section>
       </div>
       <footer className="shared-footer">{settings.companyName}</footer>
