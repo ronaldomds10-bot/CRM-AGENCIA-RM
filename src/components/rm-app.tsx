@@ -241,6 +241,7 @@ type Quote = {
   endDate: string;
   status: Status;
   cashPrice: number;
+  priceNote?: string;
   cost: number;
   notes: string;
   showValues: boolean;
@@ -2384,6 +2385,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
   const outboundFlights = [effFlightOut, ...effFlightOutSegments].filter((flight) => flight.from || flight.to || flight.code);
   const returnFlights = [effFlightBack, ...effFlightBackSegments].filter((flight) => flight.from || flight.to || flight.code);
   const activePrice = activeOption ? activeOption.cashPrice : quote.cashPrice;
+  const priceNote = activeOption?.pixNote || quote.priceNote || (/valor por pessoa/i.test(quote.notes) ? "por pessoa em apartamento duplo" : "");
   const activeInstallmentText = activeOption ? activeOption.installments : quote.installments;
   const installment = installmentCalculation(activePrice, activeInstallmentText);
   const installmentChoices = installment ? Array.from({ length: installment.installments }, (_, index) => {
@@ -2424,7 +2426,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
     effInsurance.description || effInsurance.provider || effInsurance.plan ? `Seguro viagem: ${effInsurance.description || [effInsurance.provider, effInsurance.plan].filter(Boolean).join(" · ")}` : "",
     ...effTours.map((tour, index) => `Passeio ${index + 1}: ${tour.name}${tour.date ? ` · ${date(tour.date)}` : ""}`),
     activeOption ? `Opção selecionada: ${activeOption.label || `Opção ${selectedOptionIndex + 1}`}${selectedHotel?.name ? ` · ${selectedHotel.name}` : ""}` : "",
-    quote.showValues ? `Valor no Pix: ${money(activePrice)}${activeOption?.manualCount && activeOption?.manualValue ? ` · Em até ${activeOption.manualCount}x de ${money(activeOption.manualValue)}` : installment ? ` · Em até ${installment.installments}x de ${money(installment.installmentValue)}` : ""}` : "",
+    quote.showValues ? `Valor no Pix: ${money(activePrice)}${priceNote ? ` ${priceNote}` : ""}${activeOption?.manualCount && activeOption?.manualValue ? ` · Em até ${activeOption.manualCount}x de ${money(activeOption.manualValue)}` : installment ? ` · Em até ${installment.installments}x de ${money(installment.installmentValue)}` : ""}` : "",
     quote.notes ? `Observações: ${quote.notes}` : "",
     `Orçamento: ${window.location.href}`,
     "Gostaria de continuar com a confirmação.",
@@ -2433,7 +2435,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
   const shareOnWhatsApp = () => {
     captureEvent("whatsapp_click", { origem: "orcamento", acao: "compartilhar" });
     const period = `${date(quote.startDate)} a ${date(quote.endDate)}`;
-    const price = quote.showValues ? ` Valor: ${money(quote.cashPrice)}.` : "";
+    const price = quote.showValues ? ` Valor: ${money(quote.cashPrice)}${priceNote ? ` ${priceNote}` : ""}.` : "";
     const message = `Olá! Confira meu orçamento de viagem para ${quote.destination || "o destino selecionado"}, de ${period}.${price}\n\n${window.location.href}`;
     window.open(`https://api.whatsapp.com/send/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   };
@@ -2489,8 +2491,8 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
         <section className={`shared-cta${quote.showValues ? " shared-cta-with-price" : ""}`}>
           {quote.showValues ? <div className="shared-cta-price">
             {activeOption ? <small className="shared-cta-option">{activeOption.label || `Opção ${selectedOptionIndex + 1}`}{selectedHotel?.name ? ` · ${selectedHotel.name}` : ""}</small> : null}
-            <div className="shared-cta-value"><span>Valor no Pix:</span><strong>{money(activePrice)}</strong></div>
-            {activeOption?.manualCount && activeOption?.manualValue ? <p className="shared-option-installment">ou {activeOption.manualCount}x de {money(activeOption.manualValue)}{activeOption.manualNote ? ` ${activeOption.manualNote}` : ""}</p> : installment ? <button type="button" className="shared-cta-installment" onClick={() => installmentDialogRef.current?.showModal()} aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 16" width="15" height="12" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1" y="2" width="18" height="12" rx="2" /><path d="M1 6h18" /></svg>Em até {installment.installments}x de {money(installment.installmentValue)}</button> : null}
+            <div className="shared-cta-value"><span>Valor no Pix:</span><strong>{money(activePrice)}</strong>{priceNote ? <small className="shared-price-note">{priceNote}</small> : null}</div>
+            {activeOption?.manualCount && activeOption?.manualValue ? <p className="shared-option-installment">ou {activeOption.manualCount}x de {money(activeOption.manualValue)}{activeOption.manualNote ? ` ${activeOption.manualNote}` : ""}</p> : installment ? <button type="button" className="shared-cta-installment" onClick={() => installmentDialogRef.current?.showModal()} aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 16" width="15" height="12" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1" y="2" width="18" height="12" rx="2" /><path d="M1 6h18" /></svg>Em até {installment.installments}x de {money(installment.installmentValue)}{priceNote ? ` ${priceNote}` : ""}</button> : null}
           </div> : null}
           <div className="shared-cta-message"><h2>Pronto para confirmar sua viagem?</h2><p>Garanta já sua reserva e prepare-se para uma experiência incrível {quote.destination ? `em ${quote.destination}` : "na sua viagem"}. Nossos atendentes estão prontos para ajudar em cada etapa da sua jornada.</p>{phone ? <a href={contactWhatsAppUrl} target="_blank" rel="noreferrer" onClick={() => captureEvent("whatsapp_click", { origem: "orcamento", acao: "contato" })}>Entre em contato</a> : null}</div>
         </section>
@@ -3216,6 +3218,9 @@ function TripForm({
           <div className="trip-pricing-grid">
             <Field label="Preço à vista">
               <CurrencyInput value={quote.cashPrice} onChange={(cashPrice) => updatePricing(cashPrice, quote.installments)} />
+            </Field>
+            <Field label="Complemento do preço (ex.: por pessoa em apartamento duplo)">
+              <input className="input" maxLength={80} value={quote.priceNote ?? ""} onChange={(e) => onChange({ ...quote, priceNote: e.target.value })} />
             </Field>
             <Field label="Quantidade máxima de parcelas">
               <select className="input" value={quote.installments} onChange={(e) => updatePricing(quote.cashPrice, e.target.value)}>
