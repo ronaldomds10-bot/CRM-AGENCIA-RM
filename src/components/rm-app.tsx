@@ -2385,7 +2385,7 @@ function SharedQuotePage({ quote, settings }: SharedQuote) {
   const outboundFlights = [effFlightOut, ...effFlightOutSegments].filter((flight) => flight.from || flight.to || flight.code);
   const returnFlights = [effFlightBack, ...effFlightBackSegments].filter((flight) => flight.from || flight.to || flight.code);
   const activePrice = activeOption ? activeOption.cashPrice : quote.cashPrice;
-  const priceNote = activeOption?.pixNote || quote.priceNote || (/valor por pessoa/i.test(quote.notes) ? "por pessoa em apartamento duplo" : "");
+  const priceNote = activeOption?.pixNote || quote.priceNote || (/cabine dupla/i.test(quote.notes) ? "por pessoa em cabine dupla" : /valor por pessoa/i.test(quote.notes) ? "por pessoa em apartamento duplo" : "");
   const activeInstallmentText = activeOption ? activeOption.installments : quote.installments;
   const installment = installmentCalculation(activePrice, activeInstallmentText);
   const installmentChoices = installment ? Array.from({ length: installment.installments }, (_, index) => {
