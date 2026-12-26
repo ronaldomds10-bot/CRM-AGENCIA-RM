@@ -29,7 +29,7 @@ export async function PUT(request: NextRequest) {
   const user = await getSessionUser(request);
   if (!user) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   try {
-    const data = await readJsonBody<StatePayload>(request, 8 * 1024 * 1024);
+    const data = await readJsonBody<StatePayload>(request, 32 * 1024 * 1024);
     if (!data || typeof data !== "object" || !Array.isArray(data.quotes) || !Array.isArray(data.clients)) {
       return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
     }

@@ -339,6 +339,22 @@ const STORAGE_KEY = "rm-travel-hub-local-v1";
 const LEGACY_STORAGE_KEY = `rm-partiu-${"air" + "pass"}-inspired-local-v1`;
 const CSRF_HEADERS = { "X-RM-CSRF": "1" } as const;
 const JSON_MUTATION_HEADERS = { ...CSRF_HEADERS, "Content-Type": "application/json" } as const;
+
+// O estado inteiro do CRM passou do limite de corpo da Vercel (~4,5 MB) e todo
+// save falhava; comprimir o JSON em gzip mantém o envio bem abaixo do limite.
+async function putCrmState(serialized: string, extraHeaders: Record<string, string> = {}): Promise<Response> {
+  const headers = { ...JSON_MUTATION_HEADERS, ...extraHeaders };
+  try {
+    if (typeof CompressionStream !== "undefined") {
+      const stream = new Blob([serialized]).stream().pipeThrough(new CompressionStream("gzip"));
+      const body = await new Response(stream).arrayBuffer();
+      return await fetch("/api/crm-state", { method: "PUT", headers: { ...headers, "Content-Encoding": "gzip" }, body });
+    }
+  } catch {
+    // Sem suporte a CompressionStream: segue sem compressão.
+  }
+  return fetch("/api/crm-state", { method: "PUT", headers, body: serialized });
+}
 const nav: Array<{ key: ViewKey; label: string; icon: string }> = [
   { key: "dashboard", label: "Dashboard", icon: "⌂" },
   { key: "quotes", label: "Orçamentos", icon: "▣" },
@@ -1836,11 +1852,7 @@ export function RMApp() {
         }
         else {
           const localData = readData();
-          const initialSave = await fetch("/api/crm-state", {
-            method: "PUT",
-            headers: JSON_MUTATION_HEADERS,
-            body: JSON.stringify(localData),
-          });
+          const initialSave = await putCrmState(JSON.stringify(localData));
           if (!initialSave.ok) throw new Error("Não foi possível importar os dados locais.");
           const saved = await initialSave.json() as { updatedAt?: string };
           stateVersion.current = saved.updatedAt || "";
@@ -1869,11 +1881,7 @@ export function RMApp() {
     if (serialized === syncedData.current) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      void fetch("/api/crm-state", {
-        method: "PUT",
-        headers: { ...JSON_MUTATION_HEADERS, ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) },
-        body: serialized,
-      }).then(async (response) => {
+      void putCrmState(serialized, { ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) }).then(async (response) => {
         if (response.status === 401) { setAuthRequired(true); throw new Error("Sessão encerrada."); }
         if (response.status === 409) throw new Error("Dados alterados por outra pessoa. Recarregue a página antes de salvar novamente.");
         if (!response.ok) throw new Error("Falha ao salvar no banco.");
@@ -1921,11 +1929,7 @@ export function RMApp() {
       saveTimer.current = null;
     }
     if (remoteEnabled) {
-      let response = await fetch("/api/crm-state", {
-        method: "PUT",
-        headers: { ...JSON_MUTATION_HEADERS, ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) },
-        body: JSON.stringify(updated),
-      });
+      let response = await putCrmState(JSON.stringify(updated), { ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) });
       let result = await response.json().catch(() => ({})) as { updatedAt?: string; error?: string };
       if (response.status === 409) {
         const refresh = await fetch("/api/crm-state", { cache: "no-store" });
@@ -1939,11 +1943,7 @@ export function RMApp() {
             ? latest.quotes.map((q) => (q.id === savedQuote.id ? savedQuote : q))
             : [savedQuote, ...latest.quotes],
         };
-        response = await fetch("/api/crm-state", {
-          method: "PUT",
-          headers: { ...JSON_MUTATION_HEADERS, ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) },
-          body: JSON.stringify(updated),
-        });
+        response = await putCrmState(JSON.stringify(updated), { ...(currentUser && isManagerRole(currentUser.role) && stateVersion.current ? { "If-Match": stateVersion.current } : {}) });
         result = await response.json().catch(() => ({})) as { updatedAt?: string; error?: string };
       }
       if (!response.ok) throw new Error(result.error || "Falha ao salvar o orçamento no banco.");
