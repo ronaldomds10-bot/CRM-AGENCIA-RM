@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { dashboardDate, dashboardSeries } from "./dashboard-series";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { parseFlightPrint } from "@/lib/flight-print";
@@ -2776,6 +2778,8 @@ function upcomingEventLabel(date: string, now: Date): string {
   return `${relative}, ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
 }
 
+const DashboardCharts = dynamic(() => import("./dashboard-charts"), { ssr: false });
+
 function Dashboard({
   clients,
   quotes,
@@ -2798,7 +2802,7 @@ function Dashboard({
     quote.client === "Cliente Exemplo";
   const inPeriod = (value: string) => {
     if (!value) return false;
-    const date = new Date(value.includes("T") ? value : `${value}T12:00:00`);
+    const date = dashboardDate(value);
     if (Number.isNaN(date.getTime())) return false;
     if (period === "today") return date.toDateString() === now.toDateString();
     if (period === "week") {
@@ -2862,6 +2866,12 @@ function Dashboard({
         <Metric title="Orçamentos criados" value={String(periodQuotes.length)} />
         <Metric title="Emissões geradas" value={String(issued.length)} />
       </div>
+      <DashboardCharts rows={dashboardSeries(
+        period,
+        now,
+        issued.map(q => ({ date: q.issue.saleDate || q.createdAt, sales: q.cashPrice, costs: issueCost(q) })),
+        periodQuotes.map(q => q.createdAt),
+      )} />
       <HolidayDashboardCard onOpen={onOpenOpportunities} />
       <div className="grid gap-5 xl:grid-cols-[1fr_1.2fr]">
         <Panel title="Seus próximos voos">
