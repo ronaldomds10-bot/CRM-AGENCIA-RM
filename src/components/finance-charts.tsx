@@ -9,6 +9,7 @@ import { ReferenceLine, Tooltip } from "recharts";
 import { EvilAreaChart } from "@/components/evilcharts/recharts-area-chart";
 import { EvilBarChart } from "@/components/evilcharts/recharts-bar-chart";
 import { EvilRadialChart } from "@/components/evilcharts/recharts-radial-chart";
+import { groupDestinationSales } from "@/components/finance-destinations";
 
 type ChartDatum = { label: string; vendas: number; lucro?: number };
 
@@ -161,16 +162,12 @@ export default function FinanceCharts({
   }, [rows, byMonth, includeAirpassHistory]);
 
   const destinations = useMemo<ChartDatum[]>(() => {
-    const totals = new Map<string, number>();
-    for (const row of rows) {
-      const name = (row.destination || "Sem destino").trim() || "Sem destino";
-      totals.set(name, (totals.get(name) ?? 0) + row.sales);
-    }
-    const top: ChartDatum[] = [...totals.entries()]
-      .sort((a, b) => b[1] - a[1])
+    // Accent/case/spacing variants of the same destination ("Brasília" /
+    // "Brasilia") group into one bar; stored data is untouched.
+    const top: ChartDatum[] = groupDestinationSales(rows)
       .slice(0, 6)
-      .map(([name, vendas]) => ({
-        label: name.length > 20 ? `${name.slice(0, 19)}…` : name,
+      .map(({ label, vendas }) => ({
+        label: label.length > 20 ? `${label.slice(0, 19)}…` : label,
         vendas,
       }));
     if (includeAirpassHistory) {
