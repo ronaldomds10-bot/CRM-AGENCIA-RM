@@ -44,6 +44,42 @@ test("empty destination stays Sem destino and totals are preserved", () => {
   );
 });
 
+test("a destination without UF merges into its single UF variant", () => {
+  assert.deepEqual(
+    groupDestinationSales([
+      { destination: "Brasília", sales: 100 },
+      { destination: "Brasilia", sales: 50 },
+      { destination: "BRASILIA - DF", sales: 25 },
+    ]),
+    [{ label: "Brasília", vendas: 175 }],
+  );
+});
+
+test("same city name in different states stays separate", () => {
+  assert.deepEqual(
+    groupDestinationSales([
+      { destination: "Santa Cruz - RN", sales: 30 },
+      { destination: "Santa Cruz - PB", sales: 20 },
+      { destination: "Santa Cruz", sales: 10 },
+    ]),
+    [
+      { label: "Santa Cruz - RN", vendas: 30 },
+      { label: "Santa Cruz - PB", vendas: 20 },
+      { label: "Santa Cruz", vendas: 10 },
+    ],
+  );
+});
+
+test("parenthetical descriptor does not split a destination", () => {
+  assert.deepEqual(
+    groupDestinationSales([
+      { destination: "Campinas - SP (Viracopos)", sales: 40 },
+      { destination: "Campinas - SP", sales: 10 },
+    ]),
+    [{ label: "Campinas - SP", vendas: 50 }],
+  );
+});
+
 test("normalizeDestinationKey strips accents and case", () => {
   assert.equal(normalizeDestinationKey("  João Pessoa "), "joao pessoa");
 });
