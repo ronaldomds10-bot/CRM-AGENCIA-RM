@@ -14,6 +14,17 @@ import CpfControl from "@/components/cpf-control";
 import MilesTrading from "@/components/miles-trading";
 import { captureEvent } from "@/lib/analytics";
 
+// EvilCharts/Recharts só carrega quando o Financeiro abre (client-side,
+// altura reservada para não dar salto de layout).
+const FinanceCharts = dynamic(() => import("@/components/finance-charts"), {
+  ssr: false,
+  loading: () => (
+    <div className="grid min-h-[320px] place-content-center rounded-md border border-[#1c3148] bg-[#030b16] p-4 text-sm text-[#9fc8ee]">
+      Carregando gráficos…
+    </div>
+  ),
+});
+
 type ViewKey =
   | "dashboard"
   | "quotes"
@@ -6327,6 +6338,20 @@ function Finance({
         <Metric title="Orçamentos criados" value={String(quoteRows.length)} />
         <Metric title="Emissões geradas" value={String(financeRows.length)} />
       </div>
+      <FinanceCharts
+        rows={financeRows.map((q) => ({
+          date: q.issue.saleDate || q.createdAt,
+          destination: q.destination,
+          sales: q.cashPrice,
+          cost: issueCost(q),
+          profit: q.cashPrice - issueCost(q),
+        }))}
+        sales={sales}
+        costs={costs}
+        period={period}
+        range={range}
+        includeAirpassHistory={includeAirpassHistory}
+      />
       <Panel title="Movimentações">
         {financeRows.map((q) => (
           <TimelineItem

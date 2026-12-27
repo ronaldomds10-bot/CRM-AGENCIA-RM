@@ -18,7 +18,7 @@ function metrics(period, year = 2026) {
   class FixedDate extends Date {
     constructor(...args) { super(...(args.length ? args : [`${year}-10-13T12:00:00`])); }
   }
-  const components = ["Metric", "Panel", "TimelineItem", "DateRangePicker"];
+  const components = ["Metric", "Panel", "TimelineItem", "DateRangePicker", "FinanceCharts"];
   const render = new Function("React", "useState", "Date", "issueCost", "money", ...components,
     `${outputText}\nreturn Finance;`)(React, useState, FixedDate, (quote) => quote.cost,
     (value) => Number(value.toFixed(2)), ...components);
