@@ -17,9 +17,14 @@ const internalMarkupPattern = /(acréscimo|acrescimo|markup|taxa de serviço|tax
 export function sanitizePublicText(value: unknown, max = 500) {
   const raw = string(value, max);
   if (!raw) return "";
-  const sentences = raw.split(/(?<=[.!?])\s+/);
-  const kept = sentences.filter((sentence) => !internalMarkupPattern.test(sentence) && !/^\s*tarifa (consultada|de r\$)/i.test(sentence));
-  return kept.join(" ").replace(/\s{2,}/g, " ").trim();
+  // Preserva as quebras de linha (uma informação por linha, linha em branco
+  // entre blocos): a página pública renderiza com white-space: pre-wrap.
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n").map((line) => {
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    const kept = sentences.filter((sentence) => !internalMarkupPattern.test(sentence) && !/^\s*tarifa (consultada|de r\$)/i.test(sentence));
+    return kept.join(" ").replace(/[ \t]{2,}/g, " ").trim();
+  });
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function publicFlight(value: unknown) {
