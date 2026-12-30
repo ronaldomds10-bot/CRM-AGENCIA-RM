@@ -1,5 +1,6 @@
 import type { AuthUser } from "@/lib/auth";
 import { isAgencyManager } from "@/lib/tenant";
+import { normalizeInstallmentRates } from "@/lib/installment-rates";
 
 export const RECORD_KEYS = ["quotes", "clients", "suppliers", "events"] as const;
 export type RecordKey = (typeof RECORD_KEYS)[number];
@@ -24,7 +25,7 @@ export function settingsForUser(state: StatePayload, user: AuthUser) {
     address: "",
     logoDataUrl: "",
     currency: agency.currency || "BRL",
-    installmentRates: Array.isArray(agency.installmentRates) ? agency.installmentRates : Array(12).fill(0),
+    installmentRates: normalizeInstallmentRates(agency.installmentRates),
   };
 }
 

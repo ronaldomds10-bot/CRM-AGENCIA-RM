@@ -13,6 +13,7 @@ import { createEmissionPdf, loadFonts } from "@/lib/emission-pdf";
 import CpfControl from "@/components/cpf-control";
 import MilesTrading from "@/components/miles-trading";
 import { captureEvent } from "@/lib/analytics";
+import { DEFAULT_INSTALLMENT_RATES, normalizeInstallmentRates } from "@/lib/installment-rates";
 
 // EvilCharts/Recharts só carrega quando o Financeiro abre (client-side,
 // altura reservada para não dar salto de layout).
@@ -873,7 +874,7 @@ function defaultData(): CRMData {
       address: "São Paulo - SP, Brasil",
       logoDataUrl: "",
       currency: "BRL",
-      installmentRates: [4.02, 6.09, 7.01, 7.91, 8.08, 9.67, 12.59, 13.42, 14.25, 15.06, 15.87, 16.66],
+      installmentRates: [...DEFAULT_INSTALLMENT_RATES],
     },
   };
 }
@@ -949,7 +950,11 @@ function normalizeData(parsed: Partial<CRMData>, includeSeedRecords = true): CRM
         : (Array.isArray(parsed.clients) ? parsed.clients : []),
       suppliers,
       events: Array.isArray(parsed.events) ? parsed.events : defaultData().events,
-      settings: { ...defaultData().settings, ...parsed.settings },
+      settings: {
+        ...defaultData().settings,
+        ...parsed.settings,
+        installmentRates: normalizeInstallmentRates(parsed.settings?.installmentRates),
+      },
     };
 }
 function readData(): CRMData {
