@@ -78,3 +78,11 @@ test("keeps manual quote photos (portal URLs and uploads) bounded and sanitized"
   const many = publicQuoteDto({ photos: Array.from({ length: 20 }, (_, i) => `https://cdn.example/foto-${i}.jpg`) });
   assert.equal(many.photos.length, 12);
 });
+
+test("preserves line breaks in additional info, still hiding internal markup", () => {
+  const notes = "Hospedagem: Hotel X.\n\nQuarto 1 — 3 pessoas — R$ 895,00\nQuarto 2 — 3 pessoas — R$ 735,00\nFee de R$ 150 por quarto.\nCancelamento grátis até 07/01/2027.";
+  const result = publicQuoteDto({ notes });
+  assert.equal(result.notes, "Hospedagem: Hotel X.\n\nQuarto 1 — 3 pessoas — R$ 895,00\nQuarto 2 — 3 pessoas — R$ 735,00\n\nCancelamento grátis até 07/01/2027.");
+  // Idempotent: the read endpoint sanitizes current quotes twice.
+  assert.equal(publicQuoteDto(result).notes, result.notes);
+});
